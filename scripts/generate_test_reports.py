@@ -1,12 +1,14 @@
 """
-Script untuk menghasilkan 2 file laporan pengujian resmi dalam format Microsoft Word (.docx):
-1. GameTester/Laporan_Testing_Mobile.docx (Laporan Pengujian Khusus Smartphone / Mobile)
-2. GameTester/Laporan_Testing_Multiplayer.docx (Laporan Pengujian Khusus Mabar / Multiplayer Co-op)
+Script untuk menghasilkan 2 file formulir / lembar pengujian (Tester Sheet) BLANGKO / BELUM DIISI dalam format Microsoft Word (.docx):
+1. GameTester/Laporan_Testing_Mobile.docx (Lembar Pengujian Khusus Smartphone / Mobile untuk Tester)
+2. GameTester/Laporan_Testing_Multiplayer.docx (Lembar Pengujian Khusus Mabar / Multiplayer Co-op untuk Tester)
+
+File ini siap dibagikan kepada teman-teman penguji (tester) untuk diisi saat sesi uji coba.
 
 Proyek: Gim Edukasi Horor 3D "Ketiduran" (Escape School PAI Quiz)
 Mata Pelajaran: Sistem Informatika, Jaringan, dan Aplikasi (SIJA) - SMK
-Guru Pengampu: Bu Kuri
-Pengembang & Penguji: Alif & Tim Siswa SIJA
+Guru Pembimbing: Bu Kuri
+Lead Developer: Alif & Tim Siswa SIJA
 """
 
 import os
@@ -14,8 +16,8 @@ import docx
 from docx.shared import Inches, Pt, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.table import WD_TABLE_ALIGNMENT, WD_ALIGN_VERTICAL
-from docx.oxml import parse_xml, OxmlElement
-from docx.oxml.ns import nsdecls, qn
+from docx.oxml import parse_xml
+from docx.oxml.ns import nsdecls
 
 def set_cell_background(cell, hex_color):
     """Mengatur warna latar belakang sel tabel."""
@@ -51,26 +53,110 @@ def set_table_borders(table, color="CBD5E1", sz="4", val="single"):
     )
     tblPr.append(borders)
 
-def make_callout_box(doc, text, title="CATATAN PENTING", box_type="info"):
-    """Membuat callout box elegan berbingkai tebal di sisi kiri."""
+def format_doc_defaults(doc, header_subtitle):
+    """Menyetel margin, header, dan footer dokumen."""
+    for section in doc.sections:
+        section.top_margin = Inches(0.8)
+        section.bottom_margin = Inches(0.8)
+        section.left_margin = Inches(0.8)
+        section.right_margin = Inches(0.8)
+        
+        # Header
+        header = section.header
+        hp = header.paragraphs[0]
+        hp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        hrun = hp.add_run(f"Gim 3D Ketiduran (SMK SIJA) | {header_subtitle}")
+        hrun.font.name = "Calibri"
+        hrun.font.size = Pt(8.5)
+        hrun.font.color.rgb = RGBColor(148, 163, 184)
+        
+        # Footer
+        footer = section.footer
+        fp = footer.paragraphs[0]
+        fp.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        frun = fp.add_run("Lembar Pengujian Pengguna (Tester Worksheet) - Tugas Game SMK SIJA (Bu Kuri)")
+        frun.font.name = "Calibri"
+        frun.font.size = Pt(8.5)
+        frun.font.color.rgb = RGBColor(148, 163, 184)
+
+def add_heading_1(doc, text):
+    """Menambahkan Heading 1 profesional bernuansa biru navy SMK SIJA."""
+    p = doc.add_paragraph()
+    p.paragraph_format.space_before = Pt(12)
+    p.paragraph_format.space_after = Pt(3)
+    p.paragraph_format.keep_with_next = True
+    run = p.add_run(text)
+    run.bold = True
+    run.font.name = "Calibri"
+    run.font.size = Pt(12.5)
+    run.font.color.rgb = RGBColor(15, 76, 129)
+    return p
+
+def add_heading_2(doc, text):
+    """Menambahkan Heading 2."""
+    p = doc.add_paragraph()
+    p.paragraph_format.space_before = Pt(9)
+    p.paragraph_format.space_after = Pt(2)
+    p.paragraph_format.keep_with_next = True
+    run = p.add_run(text)
+    run.bold = True
+    run.font.name = "Calibri"
+    run.font.size = Pt(11)
+    run.font.color.rgb = RGBColor(30, 58, 138)
+    return p
+
+def add_body(doc, text, space_after=3, bold_prefix=None):
+    """Menambahkan teks paragraf isi dengan tipografi standar."""
+    p = doc.add_paragraph()
+    p.paragraph_format.space_before = Pt(0)
+    p.paragraph_format.space_after = Pt(space_after)
+    p.paragraph_format.line_spacing = 1.15
+    if bold_prefix:
+        r_pre = p.add_run(bold_prefix)
+        r_pre.bold = True
+        r_pre.font.name = "Calibri"
+        r_pre.font.size = Pt(9.5)
+        r_pre.font.color.rgb = RGBColor(15, 23, 42)
+    r = p.add_run(text)
+    r.font.name = "Calibri"
+    r.font.size = Pt(9.5)
+    r.font.color.rgb = RGBColor(51, 65, 85)
+    return p
+
+def add_bullet(doc, text, bold_prefix=None):
+    """Menambahkan item daftar bullet."""
+    p = doc.add_paragraph(style='List Bullet')
+    p.paragraph_format.space_before = Pt(0)
+    p.paragraph_format.space_after = Pt(2)
+    p.paragraph_format.line_spacing = 1.15
+    if bold_prefix:
+        r_pre = p.add_run(bold_prefix)
+        r_pre.bold = True
+        r_pre.font.name = "Calibri"
+        r_pre.font.size = Pt(9.5)
+        r_pre.font.color.rgb = RGBColor(15, 23, 42)
+    r = p.add_run(text)
+    r.font.name = "Calibri"
+    r.font.size = Pt(9.5)
+    r.font.color.rgb = RGBColor(51, 65, 85)
+    return p
+
+def make_callout_box(doc, text, title="PETUNJUK PENGISIAN UNTUK TESTER", box_type="info"):
+    """Membuat callout box berbingkai tebal di sisi kiri."""
     table = doc.add_table(rows=1, cols=1)
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
     table.autofit = False
     
     cell = table.cell(0, 0)
-    cell.width = Inches(6.5)
+    cell.width = Inches(6.9)
     
     if box_type == "info":
         bg_color = "EFF6FF"     # light blue
-        border_color = "2563EB" # blue accent
+        border_color = "2563EB"
         title_color = RGBColor(30, 64, 175)
-    elif box_type == "success":
-        bg_color = "F0FDF4"     # light green
-        border_color = "16A34A" # green accent
-        title_color = RGBColor(22, 101, 52)
     elif box_type == "warning":
         bg_color = "FFFBEB"     # light amber
-        border_color = "D97706" # amber accent
+        border_color = "D97706"
         title_color = RGBColor(146, 64, 14)
     else:
         bg_color = "F8FAFC"
@@ -78,7 +164,7 @@ def make_callout_box(doc, text, title="CATATAN PENTING", box_type="info"):
         title_color = RGBColor(51, 65, 85)
 
     set_cell_background(cell, bg_color)
-    set_cell_margins(cell, top=140, bottom=140, left=200, right=200)
+    set_cell_margins(cell, top=120, bottom=120, left=180, right=180)
     
     tcPr = cell._tc.get_or_add_tcPr()
     borders = parse_xml(
@@ -94,90 +180,56 @@ def make_callout_box(doc, text, title="CATATAN PENTING", box_type="info"):
     p = cell.paragraphs[0]
     p.paragraph_format.space_before = Pt(0)
     p.paragraph_format.space_after = Pt(2)
-    run_title = p.add_run(f"📌 {title}: ")
+    run_title = p.add_run(f"📋 {title}\n")
     run_title.bold = True
-    run_title.font.size = Pt(10)
+    run_title.font.size = Pt(9.5)
     run_title.font.name = "Calibri"
     run_title.font.color.rgb = title_color
     
     run_text = p.add_run(text)
-    run_text.font.size = Pt(9.5)
+    run_text.font.size = Pt(9)
     run_text.font.name = "Calibri"
     run_text.font.color.rgb = RGBColor(30, 41, 59)
     
     doc.add_paragraph().paragraph_format.space_after = Pt(4)
 
-def format_doc_defaults(doc, header_subtitle):
-    """Menyetel margin, header, dan footer dokumen."""
-    sections = doc.sections
-    for section in sections:
-        section.top_margin = Inches(1.0)
-        section.bottom_margin = Inches(1.0)
-        section.left_margin = Inches(1.0)
-        section.right_margin = Inches(1.0)
-        
-        # Header
-        header = section.header
-        hp = header.paragraphs[0]
-        hp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-        hrun = hp.add_run(f"Gim 3D Ketiduran (SMK SIJA) | {header_subtitle}")
-        hrun.font.name = "Calibri"
-        hrun.font.size = Pt(8.5)
-        hrun.font.color.rgb = RGBColor(148, 163, 184)
-        
-        # Footer
-        footer = section.footer
-        fp = footer.paragraphs[0]
-        fp.alignment = WD_ALIGN_PARAGRAPH.LEFT
-        frun = fp.add_run("Dokumen Pengujian Perangkat Lunak - SMK SIJA (Mata Pelajaran Bu Kuri)")
-        frun.font.name = "Calibri"
-        frun.font.size = Pt(8.5)
-        frun.font.color.rgb = RGBColor(148, 163, 184)
-
-def add_cover_and_metadata(doc, title, subtitle, doc_type_tag):
-    """Membuat bagian judul dan identitas metadata resmi."""
+def add_header_block(doc, title, subtitle, doc_tag):
+    """Membuat kop judul lembar formulir pengujian."""
     p_tag = doc.add_paragraph()
-    p_tag.paragraph_format.space_before = Pt(6)
-    p_tag.paragraph_format.space_after = Pt(4)
-    run_tag = p_tag.add_run(f"LAPORAN RESMI PENGUJIAN PERANGKAT LUNAK | {doc_type_tag.upper()}")
+    p_tag.paragraph_format.space_before = Pt(0)
+    p_tag.paragraph_format.space_after = Pt(2)
+    run_tag = p_tag.add_run(f"FORMULIR PENGUJIAN LAPANGAN SISWA SMK SIJA | {doc_tag.upper()}")
     run_tag.bold = True
     run_tag.font.name = "Calibri"
-    run_tag.font.size = Pt(9.5)
+    run_tag.font.size = Pt(9)
     run_tag.font.color.rgb = RGBColor(15, 76, 129)
     
     p_title = doc.add_paragraph()
-    p_title.paragraph_format.space_before = Pt(2)
-    p_title.paragraph_format.space_after = Pt(4)
+    p_title.paragraph_format.space_before = Pt(0)
+    p_title.paragraph_format.space_after = Pt(2)
     run_title = p_title.add_run(title)
     run_title.bold = True
     run_title.font.name = "Calibri"
-    run_title.font.size = Pt(17)
+    run_title.font.size = Pt(15)
     run_title.font.color.rgb = RGBColor(15, 76, 129)
     
     p_sub = doc.add_paragraph()
     p_sub.paragraph_format.space_before = Pt(0)
-    p_sub.paragraph_format.space_after = Pt(12)
+    p_sub.paragraph_format.space_after = Pt(8)
     run_sub = p_sub.add_run(subtitle)
     run_sub.font.name = "Calibri"
-    run_sub.font.size = Pt(11)
+    run_sub.font.size = Pt(10)
     run_sub.font.color.rgb = RGBColor(71, 85, 105)
-    
-    # Metadata Table
-    table = doc.add_table(rows=5, cols=2)
+
+def add_fillable_tester_profile(doc, fields):
+    """Membuat tabel identitas tester yang siap diisi/diketik oleh penguji."""
+    table = doc.add_table(rows=len(fields), cols=2)
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
     table.autofit = False
     set_table_borders(table, color="CBD5E1", sz="4")
     
-    meta_data = [
-        ("Nama Proyek Gim", "Ketiduran: 3D Escape School & Islamic Education Quiz"),
-        ("Mata Pelajaran & Jenjang", "Sistem Informatika, Jaringan, dan Aplikasi (SIJA) - Tingkat SMK"),
-        ("Guru Pengampu / Pembimbing", "Ibu Kuri"),
-        ("Penyusun & Tim Penguji", "Alif (Lead Developer) & Rekan Tim Siswa SIJA"),
-        ("Tanggal Pelaksanaan & Status", "17 - 18 November 2026 | Status: Teruji & Layak Rilis")
-    ]
-    
-    col_widths = [Inches(2.4), Inches(4.1)]
-    for i, (label, val) in enumerate(meta_data):
+    col_widths = [Inches(2.3), Inches(4.6)]
+    for i, (label, placeholder) in enumerate(fields):
         row = table.rows[i]
         
         c0 = row.cells[0]
@@ -189,99 +241,24 @@ def add_cover_and_metadata(doc, title, subtitle, doc_type_tag):
         r0 = p0.add_run(label)
         r0.bold = True
         r0.font.name = "Calibri"
-        r0.font.size = Pt(9.5)
+        r0.font.size = Pt(9)
         r0.font.color.rgb = RGBColor(30, 41, 59)
         
         c1 = row.cells[1]
         c1.width = col_widths[1]
-        set_cell_background(c1, "FFFFFF" if i % 2 == 0 else "F8FAFC")
+        set_cell_background(c1, "FFFFFF")
         set_cell_margins(c1, top=70, bottom=70, left=120, right=120)
         p1 = c1.paragraphs[0]
         p1.paragraph_format.space_after = Pt(0)
-        r1 = p1.add_run(val)
+        r1 = p1.add_run(placeholder)
         r1.font.name = "Calibri"
-        r1.font.size = Pt(9.5)
-        r1.font.color.rgb = RGBColor(15, 23, 42)
+        r1.font.size = Pt(9)
+        r1.font.color.rgb = RGBColor(100, 116, 139) # Muted gray for placeholder / blank
         
-    doc.add_paragraph().paragraph_format.space_after = Pt(8)
+    doc.add_paragraph().paragraph_format.space_after = Pt(6)
 
-def add_heading_1(doc, text):
-    """Menambahkan Heading 1 profesional bernuansa biru navy SMK SIJA."""
-    p = doc.add_paragraph()
-    p.paragraph_format.space_before = Pt(14)
-    p.paragraph_format.space_after = Pt(4)
-    p.paragraph_format.keep_with_next = True
-    run = p.add_run(text)
-    run.bold = True
-    run.font.name = "Calibri"
-    run.font.size = Pt(13.5)
-    run.font.color.rgb = RGBColor(15, 76, 129)
-    return p
-
-def add_heading_2(doc, text):
-    """Menambahkan Heading 2."""
-    p = doc.add_paragraph()
-    p.paragraph_format.space_before = Pt(10)
-    p.paragraph_format.space_after = Pt(3)
-    p.paragraph_format.keep_with_next = True
-    run = p.add_run(text)
-    run.bold = True
-    run.font.name = "Calibri"
-    run.font.size = Pt(11.5)
-    run.font.color.rgb = RGBColor(30, 58, 138)
-    return p
-
-def add_heading_3(doc, text):
-    """Menambahkan Heading 3."""
-    p = doc.add_paragraph()
-    p.paragraph_format.space_before = Pt(6)
-    p.paragraph_format.space_after = Pt(2)
-    p.paragraph_format.keep_with_next = True
-    run = p.add_run(text)
-    run.bold = True
-    run.font.name = "Calibri"
-    run.font.size = Pt(10.5)
-    run.font.color.rgb = RGBColor(51, 65, 85)
-    return p
-
-def add_body(doc, text, space_after=4, bold_prefix=None):
-    """Menambahkan teks paragraf isi dengan tipografi standar."""
-    p = doc.add_paragraph()
-    p.paragraph_format.space_before = Pt(0)
-    p.paragraph_format.space_after = Pt(space_after)
-    p.paragraph_format.line_spacing = 1.15
-    if bold_prefix:
-        r_pre = p.add_run(bold_prefix)
-        r_pre.bold = True
-        r_pre.font.name = "Calibri"
-        r_pre.font.size = Pt(10)
-        r_pre.font.color.rgb = RGBColor(15, 23, 42)
-    r = p.add_run(text)
-    r.font.name = "Calibri"
-    r.font.size = Pt(10)
-    r.font.color.rgb = RGBColor(51, 65, 85)
-    return p
-
-def add_bullet(doc, text, bold_prefix=None):
-    """Menambahkan item daftar bullet bertingkat rapi."""
-    p = doc.add_paragraph(style='List Bullet')
-    p.paragraph_format.space_before = Pt(0)
-    p.paragraph_format.space_after = Pt(2)
-    p.paragraph_format.line_spacing = 1.15
-    if bold_prefix:
-        r_pre = p.add_run(bold_prefix)
-        r_pre.bold = True
-        r_pre.font.name = "Calibri"
-        r_pre.font.size = Pt(10)
-        r_pre.font.color.rgb = RGBColor(15, 23, 42)
-    r = p.add_run(text)
-    r.font.name = "Calibri"
-    r.font.size = Pt(10)
-    r.font.color.rgb = RGBColor(51, 65, 85)
-    return p
-
-def create_styled_table(doc, headers, data, col_widths, center_cols=None):
-    """Membuat tabel profesional dengan styling header biru navy dan zebra striping."""
+def add_checklist_table(doc, headers, data, col_widths, center_cols=None):
+    """Membuat tabel pengujian checklist kosong siap diisi centang dan catatan oleh tester."""
     if center_cols is None:
         center_cols = []
     
@@ -292,16 +269,16 @@ def create_styled_table(doc, headers, data, col_widths, center_cols=None):
     
     # Header Row
     hdr_row = table.rows[0]
-    trPr = hdr_row._tr.get_or_add_trPr()
-    trPr.append(parse_xml(f'<w:tblHeader {nsdecls("w")}/>'))
-    trPr.append(parse_xml(f'<w:cantSplit {nsdecls("w")}/>'))
+    hdr_trPr = hdr_row._tr.get_or_add_trPr()
+    hdr_trPr.append(parse_xml(f'<w:tblHeader {nsdecls("w")}/>'))
+    hdr_trPr.append(parse_xml(f'<w:cantSplit {nsdecls("w")}/>'))
     
     for i, title in enumerate(headers):
         cell = hdr_row.cells[i]
         cell.width = col_widths[i]
         cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
         set_cell_background(cell, "0F4C81")
-        set_cell_margins(cell, top=100, bottom=100, left=120, right=120)
+        set_cell_margins(cell, top=90, bottom=90, left=100, right=100)
         
         p = cell.paragraphs[0]
         p.paragraph_format.space_before = Pt(0)
@@ -310,7 +287,7 @@ def create_styled_table(doc, headers, data, col_widths, center_cols=None):
         run = p.add_run(title)
         run.bold = True
         run.font.name = "Calibri"
-        run.font.size = Pt(9.5)
+        run.font.size = Pt(9)
         run.font.color.rgb = RGBColor(255, 255, 255)
         
     # Data Rows
@@ -325,409 +302,590 @@ def create_styled_table(doc, headers, data, col_widths, center_cols=None):
             cell.width = col_widths[c_idx]
             cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
             set_cell_background(cell, bg_col)
-            set_cell_margins(cell, top=80, bottom=80, left=120, right=120)
+            set_cell_margins(cell, top=70, bottom=70, left=100, right=100)
             
             p = cell.paragraphs[0]
             p.paragraph_format.space_before = Pt(0)
             p.paragraph_format.space_after = Pt(0)
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER if c_idx in center_cols else WD_ALIGN_PARAGRAPH.LEFT
             
-            # Khusus jika teks adalah status badge
-            if val in ["[PASS]", "PASS", "LULUS", "SUKSES"]:
-                run = p.add_run(val)
+            run = p.add_run(str(val))
+            run.font.name = "Calibri"
+            run.font.size = Pt(8.5)
+            
+            # Styling khusus untuk checkbox kosong
+            if "☐" in val or "[  ]" in val:
                 run.bold = True
-                run.font.name = "Calibri"
-                run.font.size = Pt(9.5)
-                run.font.color.rgb = RGBColor(22, 163, 74) # Green
-            elif val in ["[SOLVED]", "FIXED", "TERATASI"]:
-                run = p.add_run(val)
-                run.bold = True
-                run.font.name = "Calibri"
-                run.font.size = Pt(9.5)
-                run.font.color.rgb = RGBColor(37, 99, 235) # Blue
-            elif val in ["[OPTIMAL]", "STABIL"]:
-                run = p.add_run(val)
-                run.bold = True
-                run.font.name = "Calibri"
-                run.font.size = Pt(9.5)
-                run.font.color.rgb = RGBColor(13, 148, 136) # Teal
+                run.font.color.rgb = RGBColor(30, 58, 138)
             else:
-                run = p.add_run(str(val))
-                run.font.name = "Calibri"
-                run.font.size = Pt(9)
                 run.font.color.rgb = RGBColor(30, 41, 59)
                 
+    doc.add_paragraph().paragraph_format.space_after = Pt(6)
+
+def add_blank_bug_table(doc, num_rows=5):
+    """Menambahkan tabel kosong untuk mencatat bug baru yang ditemukan tester."""
+    headers = ["No.", "Lokasi / Lantai", "Deskripsi Kendala / Glitch yang Ditemukan", "Tingkat Keparahan", "Paraf Tester"]
+    widths = [Inches(0.5), Inches(1.4), Inches(3.2), Inches(1.1), Inches(0.7)]
+    
+    table = doc.add_table(rows=num_rows + 1, cols=len(headers))
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table.autofit = False
+    set_table_borders(table, color="CBD5E1", sz="4")
+    
+    # Header
+    hdr = table.rows[0]
+    for i, title in enumerate(headers):
+        c = hdr.cells[i]
+        c.width = widths[i]
+        set_cell_background(c, "1E3A8A")
+        set_cell_margins(c, top=80, bottom=80, left=90, right=90)
+        p = c.paragraphs[0]
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER if i in [0, 3, 4] else WD_ALIGN_PARAGRAPH.LEFT
+        r = p.add_run(title)
+        r.bold = True
+        r.font.name = "Calibri"
+        r.font.size = Pt(8.5)
+        r.font.color.rgb = RGBColor(255, 255, 255)
+        
+    for r_idx in range(num_rows):
+        row = table.rows[r_idx + 1]
+        for c_idx in range(len(headers)):
+            cell = row.cells[c_idx]
+            cell.width = widths[c_idx]
+            set_cell_background(cell, "FFFFFF" if r_idx % 2 == 0 else "F8FAFC")
+            set_cell_margins(cell, top=90, bottom=90, left=90, right=90)
+            p = cell.paragraphs[0]
+            if c_idx == 0:
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                r = p.add_run(f"{r_idx + 1}.")
+                r.font.name = "Calibri"
+                r.font.size = Pt(8.5)
+                r.font.color.rgb = RGBColor(100, 116, 139)
+            elif c_idx == 3:
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                r = p.add_run("☐ Ringan\n☐ Sedang\n☐ Fatal")
+                r.font.name = "Calibri"
+                r.font.size = Pt(7.5)
+                r.font.color.rgb = RGBColor(100, 116, 139)
+            else:
+                p.add_run("")
+                
+    doc.add_paragraph().paragraph_format.space_after = Pt(6)
+
+def add_rating_questionnaire(doc, questions):
+    """Menambahkan tabel kuisioner kepuasan tester berskala 1 - 5 yang siap dicentang."""
+    headers = ["No.", "Pernyataan / Aspek yang Dinilai", "1 (Sangat Kurang)", "2 (Kurang)", "3 (Cukup)", "4 (Bagus)", "5 (Sangat Bagus)"]
+    widths = [Inches(0.4), Inches(3.5), Inches(0.6), Inches(0.6), Inches(0.6), Inches(0.6), Inches(0.6)]
+    
+    table = doc.add_table(rows=len(questions) + 1, cols=len(headers))
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table.autofit = False
+    set_table_borders(table, color="CBD5E1", sz="4")
+    
+    hdr = table.rows[0]
+    for i, title in enumerate(headers):
+        c = hdr.cells[i]
+        c.width = widths[i]
+        set_cell_background(c, "1E3A8A")
+        set_cell_margins(c, top=70, bottom=70, left=70, right=70)
+        p = c.paragraphs[0]
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER if i != 1 else WD_ALIGN_PARAGRAPH.LEFT
+        r = p.add_run(title)
+        r.bold = True
+        r.font.name = "Calibri"
+        r.font.size = Pt(8)
+        r.font.color.rgb = RGBColor(255, 255, 255)
+        
+    for q_idx, q_text in enumerate(questions):
+        row = table.rows[q_idx + 1]
+        for c_idx in range(len(headers)):
+            cell = row.cells[c_idx]
+            cell.width = widths[c_idx]
+            set_cell_background(cell, "FFFFFF" if q_idx % 2 == 0 else "F8FAFC")
+            set_cell_margins(cell, top=60, bottom=60, left=70, right=70)
+            p = cell.paragraphs[0]
+            if c_idx == 0:
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                r = p.add_run(f"{q_idx + 1}.")
+                r.font.name = "Calibri"
+                r.font.size = Pt(8.5)
+            elif c_idx == 1:
+                p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+                r = p.add_run(q_text)
+                r.font.name = "Calibri"
+                r.font.size = Pt(8.5)
+            else:
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                r = p.add_run("☐")
+                r.font.name = "Calibri"
+                r.font.size = Pt(10)
+                r.font.color.rgb = RGBColor(71, 85, 105)
+                
+    doc.add_paragraph().paragraph_format.space_after = Pt(6)
+
+def add_blank_feedback_box(doc, prompt_text="Catatan, Masukan, dan Saran dari Tester:"):
+    """Menambahkan kotak kosong untuk catatan dan saran tester."""
+    table = doc.add_table(rows=1, cols=1)
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table.autofit = False
+    
+    cell = table.cell(0, 0)
+    cell.width = Inches(6.9)
+    set_cell_background(cell, "FFFFFF")
+    set_cell_margins(cell, top=100, bottom=100, left=120, right=120)
+    
+    tcPr = cell._tc.get_or_add_tcPr()
+    borders = parse_xml(
+        f'<w:tcBorders {nsdecls("w")}>'
+        f'<w:top w:val="single" w:sz="6" w:space="0" w:color="94A3B8"/>'
+        f'<w:left w:val="single" w:sz="6" w:space="0" w:color="94A3B8"/>'
+        f'<w:bottom w:val="single" w:sz="6" w:space="0" w:color="94A3B8"/>'
+        f'<w:right w:val="single" w:sz="6" w:space="0" w:color="94A3B8"/>'
+        f'</w:tcBorders>'
+    )
+    tcPr.append(borders)
+    
+    p = cell.paragraphs[0]
+    p.paragraph_format.space_after = Pt(2)
+    r = p.add_run(f"✍ {prompt_text}\n\n\n\n\n")
+    r.font.name = "Calibri"
+    r.font.size = Pt(9)
+    r.font.color.rgb = RGBColor(100, 116, 139)
+    
     doc.add_paragraph().paragraph_format.space_after = Pt(8)
 
-# ==============================================================================
-# GENERATOR DOKUMEN 1: LAPORAN TESTING MOBILE (SMARTPHONE)
-# ==============================================================================
-def build_mobile_report():
-    doc = docx.Document()
-    format_doc_defaults(doc, "Laporan Pengujian Mobile & Touchscreen")
-    
-    # Title & Metadata
-    add_cover_and_metadata(
-        doc,
-        title="LAPORAN PENGUJIAN KELAYAKAN PLATFORM MOBILE (SMARTPHONE)",
-        subtitle="Evaluasi Responsivitas UI/UX, Kontrol Sentuh, Kontras Visual Lantai 1, Skalabilitas Modal, dan Optimasi Frame Rate pada Gim 'Ketiduran'",
-        doc_type_tag="Mobile Testing Report"
-    )
-    
-    # Bab 1
-    add_heading_1(doc, "BAB 1: RINGKASAN EKSEKUTIF & LATAR BELAKANG PENGUJIAN")
-    add_body(
-        doc,
-        "Gim horor edukasi 3D 'Ketiduran' dikembangkan sebagai proyek tugas akhir mata pelajaran Sistem Informatika, Jaringan, dan Aplikasi (SIJA) di bawah bimbingan Bu Kuri. Dalam skenario riil pembelajaran di sekolah, mayoritas siswa mengakses konten pembelajaran interaktif melalui perangkat bergerak (smartphone Android dan iOS) tanpa selalu membawa komputer laptop ke laboratorium. Oleh karena itu, pengujian menyeluruh pada platform mobile menjadi tahapan krusial sebelum sesi uji coba massal bersama siswa sekelas."
-    )
-    add_body(
-        doc,
-        "Sebelumnya, pengujian awal pada perangkat smartphone menemui sejumlah kendala serius terkait ergonomi antarmuka pengguna (UI/UX) dan performa grafis, antara lain: tombol aksi sentuh (senter, lari, petunjuk) yang tidak merespons akibat tabrakan pointer gesture, virtual analog yang menutupi badge nama pemain, kotak modal dialog soal Pendidikan Agama Islam (PAI) yang terpotong di layar kecil, serta kondisi lingkungan Lantai 1 yang terlalu gelap pada layar tipe IPS smartphone. Laporan ini mendokumentasikan seluruh metodologi pengujian, log perbaikan masalah teknis, matriks hasil uji, dan metrik benchmarking performa yang telah dicapai."
-    )
-    
-    make_callout_box(
-        doc,
-        "Seluruh temuan kendala mobile yang dilaporkan sebelumnya telah berhasil diinvestigasi dan diperbaiki 100%. Gim kini beroperasi stabil pada target 55-60 FPS di smartphone kelas menengah (mid-range) dengan kontrol sentuh responsif serta visibilitas objek 3D yang optimal.",
-        title="HASIL AKHIR PENGUJIAN MOBILE",
-        box_type="success"
-    )
-    
-    # Bab 2
-    add_heading_1(doc, "BAB 2: MATRIKS PERANGKAT UJI & LINGKUNGAN PENGUJIAN")
-    add_body(
-        doc,
-        "Pengujian mobile dilakukan pada rentang spesifikasi perangkat yang bervariasi untuk merepresentasikan gawai yang umum digunakan oleh siswa SMK, mulai dari perangkat kelas pemula (entry-level) hingga kelas menengah-atas."
-    )
-    
-    dev_headers = ["ID Perangkat", "Model Smartphone", "Chipset / SoC", "RAM", "Sistem Operasi", "Browser Diuji"]
-    dev_data = [
-        ["DEV-MOB-01", "Xiaomi Redmi Note 12", "Snapdragon 685 (6nm)", "6 GB", "Android 13 (MIUI 14)", "Chrome Mobile v122"],
-        ["DEV-MOB-02", "Samsung Galaxy A54 5G", "Exynos 1380 (5nm)", "8 GB", "Android 14 (One UI 6)", "Chrome & Samsung Internet"],
-        ["DEV-MOB-03", "Realme C55 NFC", "MediaTek Helio G88", "6 GB", "Android 13 (Realme UI)", "Chrome Mobile v122"],
-        ["DEV-MOB-04", "Apple iPhone 11 / 13", "Apple A13 / A15 Bionic", "4 GB", "iOS 17.4", "Safari Mobile & Chrome iOS"]
-    ]
-    dev_widths = [Inches(1.0), Inches(1.5), Inches(1.4), Inches(0.6), Inches(1.1), Inches(1.4)]
-    create_styled_table(doc, dev_headers, dev_data, dev_widths, center_cols=[0, 3])
-    
-    # Bab 3
-    add_heading_1(doc, "BAB 3: CAKUPAN DAN METODOLOGI PENGUJIAN")
-    add_body(doc, "Metodologi pengujian mengombinasikan Blackbox Functional Testing, Usability Heuristic Evaluation, serta Real-time Hardware Profiling:")
-    add_bullet(doc, " Memverifikasi analog virtual jempol kiri untuk menggerakkan karakter 8 arah tanpa drifting.", "1. Pengujian Kontrol Virtual Joystick:")
-    add_bullet(doc, " Memastikan usapan jempol kanan di atas area tombol aksi (Y > 80px) merotasi kamera 360 derajat secara bebas dan halus.", "2. Pengujian Touch-Look Kamera 3D:")
-    add_bullet(doc, " Menguji keandalan penekanan tombol senter (toggle), tombol lari (sprint hold), petunjuk objektif, dan tombol interaksi/revive ('E' / 'Bantu').", "3. Pengujian Tombol Aksi Sentuh:")
-    add_bullet(doc, " Memastikan layout dialog soal PAI, pop-up kemenangan (Victory), dan pop-up kekalahan (Game Over) tidak meluap (overflow) di layar pendek.", "4. Pengujian Skalabilitas Modal & HUD:")
-    add_bullet(doc, " Mengukur kenyamanan navigasi di malam hari setelah penggantian tekstur lantai rumput hijau cerah (#1e5429) dan penguatan hemisphere lighting.", "5. Pengujian Visibilitas Lingkungan Lantai 1:")
-    add_bullet(doc, " Memverifikasi persebaran titik spawn kunci master di 4 lokasi landmark berbeda agar permainan menantang dan tidak monoton.", "6. Pengujian Random Spawning Kunci Master:")
-    
-    # Bab 4
-    add_heading_1(doc, "BAB 4: MATRIKS HASIL PENGUJIAN SISTEM MOBILE")
-    add_body(doc, "Tabel berikut menyajikan detail kasus uji (Test Cases) pada platform smartphone beserta status verifikasi fungsionalnya:")
-    
-    tc_headers = ["ID Uji", "Komponen / Fitur", "Skenario Uji", "Hasil yang Diharapkan", "Hasil Aktual", "Status"]
-    tc_data = [
-        ["MOB-01", "Virtual Joystick", "Menyeret jempol di area kiri layar bawah untuk bergerak maju, mundur, strafe.", "Karakter berjalan mulus sesuai arah drag analog tanpa lag input.", "Gerakan presisi, deadzone 10px mencegah drifting tak disengaja.", "[PASS]"],
-        ["MOB-02", "Touch Look Kamera", "Mengusap jari di area layar kanan atas (Y > 80px) untuk menengok.", "Kamera berotasi mulus 360 derajat secara horizontal dan vertikal.", "Pitch dan yaw kamera berotasi sangat responsif (< 20ms).", "[PASS]"],
-        ["MOB-03", "Tombol Aksi Sentuh", "Mengetuk tombol Senter, Sprint, Petunjuk, dan Interaksi secara bergantian.", "Masing-masing tombol mengeksekusi aksi tanpa saling mengunci event.", "Event pointer terisolasi sempurna dengan stopPropagation().", "[PASS]"],
-        ["MOB-04", "HUD Nametag", "Memeriksa posisi nama pemain saat joystick virtual sedang aktif digerakkan.", "Nametag tidak tertutup oleh jempol atau lingkaran analog.", "Nametag direposisi ke tengah bawah (bottom-center) dengan rapi.", "[PASS]"],
-        ["MOB-05", "Modal Soal PAI", "Membuka terminal kuis PAI dan membaca soal beserta 4 pilihan jawaban.", "Teks soal mendominasi layar dengan font jelas, opsi jawaban mudah di-tap.", "Keterangan diringkas, tombol jawaban A/B/C/D lebar dan nyaman di-tap.", "[PASS]"],
-        ["MOB-06", "Pop-up Kemenangan", "Menyelesaikan gim hingga mencapai pintu gerbang luar sekolah.", "Modal Victory tampil proporsional tanpa terpotong di tepi layar HP.", "Ukuran dikompakkan dengan max-height 95vh & scrolling otomatis.", "[PASS]"],
-        ["MOB-07", "Pop-up Game Over", "Karakter tertangkap oleh robot penjaga pada mode single player.", "Modal Game Over tampil utuh dengan tombol 'Coba Lagi' mudah diakses.", "Modal responsif, ukuran teks dan tombol selaras dengan layar ponsel.", "[PASS]"],
-        ["MOB-08", "Kontras Lantai 1", "Menelusuri area luar dan koridor Lantai 1 pada kondisi malam hari.", "Tanah dan objek terlihat jelas tanpa menyebabkan mata cepat lelah.", "Rumput hijau cerah (#1e5429) & hemisphere light membuat visual terang.", "[PASS]"],
-        ["MOB-09", "Random Kunci Lt. 1", "Memulai ulang permainan sebanyak 5 kali untuk mengamati titik kunci.", "Kunci master muncul di landmark berbeda secara acak.", "Kunci berganti acak antara Meja Piket, Pos Satpam, Kantin, & Lapangan.", "[PASS]"],
-        ["MOB-10", "Lobby Multi-kolom", "Membuka halaman utama pemilihan mode permainan dan kustomisasi.", "Layout kartu lobby menyusut dari 2 kolom ke 1 kolom vertikal.", "Grid flex responsif, tombol 'Mulai Permainan' terlihat jelas.", "[PASS]"],
-        ["MOB-11", "Stabilitas WebGL", "Memainkan gim selama 25 menit nonstop di Chrome Mobile.", "Tidak terjadi force close, freeze, atau tab crash kehabisan memori.", "Garbage collection tekstur Three.js stabil di alokasi ~210 MB.", "[PASS]"],
-        ["MOB-12", "Audio Synthesizer", "Mendengarkan sound effect langkah kaki, klik senter, dan jingle menang.", "Suara terdengar jernih melalui speaker HP tanpa delay Web Audio.", "Web Audio API synthesizer terinisialisasi otomatis saat sentuhan pertama.", "[PASS]"]
-    ]
-    tc_widths = [Inches(0.8), Inches(1.3), Inches(1.5), Inches(1.4), Inches(1.2), Inches(0.8)]
-    create_styled_table(doc, tc_headers, tc_data, tc_widths, center_cols=[0, 5])
-    
-    # Bab 5
-    add_heading_1(doc, "BAB 5: CATATAN TEMUAN MASALAH (BUG LOG) & SOLUSI IMPLEMENTASI TEKNIS")
-    add_body(
-        doc,
-        "Bagian ini mendokumentasikan 6 kendala nyata yang ditemukan saat pengujian di ponsel pintar serta langkah rekayasa perangkat lunak yang diterapkan untuk mengatasinya secara tuntas:"
-    )
-    
-    bugs = [
-        (
-            "1. Masalah: Tombol Senter, Petunjuk, dan Aksi Tidak Bisa Digunakan di Ponsel",
-            "Penyebab Teknis: Handler touch kamera 3D mengonsumsi seluruh event pointer di layar sentuh, sehingga event touch pada tombol-tombol HTML UI terhalang dan tidak terpicu.\n"
-            "Solusi Teknis: Menambahkan properti CSS `touch-action: none` pada elemen kontrol tombol, membatasi area touch look kamera hanya pada area `top-20` (Y > 80px), serta menyematkan `e.stopPropagation()` pada event listener tombol agar input sentuhan tombol langsung dieksekusi secara instan."
-        ),
-        (
-            "2. Masalah: Virtual Analog Joystick Menutupi Tampilan Nama Karakter",
-            "Penyebab Teknis: Awalnya badge nama diletakkan di sisi kiri bawah layar (posisi absolut `bottom-6 left-6`), bertabrakan langsung dengan area sentuh analog jempol kiri.\n"
-            "Solusi Teknis: Memindahkan posisi badge nametag ke bagian tengah bawah layar (`bottom-2 sm:bottom-3 left-1/2 -translate-x-1/2`) dengan latar belakang semi-transparan (`bg-black/60`) dan efek blur, sehingga nama pemain tetap terbaca jelas tanpa mengganggu jempol."
-        ),
-        (
-            "3. Masalah: Keterangan Soal Terlalu Besar Sehingga Soal PAI Tampil Terlalu Kecil",
-            "Penyebab Teknis: Header kartu modal soal memuat teks instruksi dan narasi pembuka yang terlalu panjang, menyita lebih dari 50% tinggi layar ponsel (viewport).\n"
-            "Solusi Teknis: Merestrukturisasi layout modal soal PAI. Keterangan konteks dikompresi menjadi badge ringkas 1 baris, ukuran tipografi soal inti dinaikkan menjadi `text-base font-bold`, dan tombol opsi jawaban A/B/C/D diperlebar dengan padding sentuh optimal (`min-h-[48px]`)."
-        ),
-        (
-            "4. Masalah: Pop-up Modal Kemenangan (Victory) & Kekalahan (Game Over) Terpotong di Layar HP",
-            "Penyebab Teknis: Modal dialog menggunakan tinggi statis dengan padding vertikal besar (`py-12`), menyebabkan tombol aksi 'Main Lagi' atau 'Kembali ke Menu' terdorong ke luar batas bawah layar smartphone pada rasio layar 19.5:9.\n"
-            "Solusi Teknis: Mengubah styling modal menjadi `max-h-[95vh] overflow-y-auto` dengan padding dinamis yang lebih kompak (`p-4 sm:p-6`), serta menyusutkan ukuran ilustrasi ikon trofi/tengkorak pada perangkat layar sempit."
-        ),
-        (
-            "5. Masalah: Lantai 1 Terlalu Gelap pada Layar HP Sehingga Sulit Bernavigasi",
-            "Penyebab Teknis: Tekstur lantai lama menggunakan warna tanah malam yang sangat gelap (`#141923`). Pada layar tipe IPS LCD ponsel dengan tingkat kecerahan menengah di luar ruangan, lantai terlihat hitam pekat.\n"
-            "Solusi Teknis: Mengubah warna rumput halaman sekolah menjadi hijau cerah alami (`#1e5429`) dengan peningkatan intensitas `HemisphereLight` Three.js (dari 0.45 menjadi 0.85). Objek lingkungan, dinding, dan jalur pelarian kini memiliki kontras yang sangat kontras dan nyaman dilihat."
-        ),
-        (
-            "6. Masalah: Spawning Kunci Master Lantai 1 Hanya Berada di Satu Titik Monoton",
-            "Penyebab Teknis: Koordinat posisi 3D kunci master sebelumnya di-hardcode pada koordinat tetap dekat meja piket.\n"
-            "Solusi Teknis: Membangun sistem randomisasi di `src/data/floor1Spawns.ts`. Kunci master kini diundi secara acak saat level dimuat untuk muncul di salah satu dari 4 lokasi landmark: Pos Satpam, Meja Piket Guru, Meja Kantin Sekolah, atau Lapangan Basket."
-        )
-    ]
-    
-    for b_title, b_desc in bugs:
-        add_heading_2(doc, b_title)
-        add_body(doc, b_desc)
-        
-    # Bab 6
-    add_heading_1(doc, "BAB 6: HASIL PENGUKURAN PERFORMA & BENCHMARKING HP")
-    add_body(
-        doc,
-        "Pengujian performa dilakukan dengan memantau frame rate per detik (FPS), penggunaan memori RAM WebGL, serta latensi sentuh selama 20 menit sesi permainan aktif pada masing-masing perangkat uji:"
-    )
-    
-    perf_headers = ["Model Perangkat", "FPS Rata-Rata", "FPS Terendah (1% Low)", "Penggunaan RAM", "Latensi Sentuh", "Status Performa"]
-    perf_data = [
-        ["Xiaomi Redmi Note 12", "57.8 FPS", "49.2 FPS", "215 MB", "18 ms", "[OPTIMAL]"],
-        ["Samsung Galaxy A54 5G", "60.0 FPS", "56.4 FPS", "230 MB", "14 ms", "[OPTIMAL]"],
-        ["Realme C55 NFC", "54.2 FPS", "44.8 FPS", "195 MB", "22 ms", "[OPTIMAL]"],
-        ["Apple iPhone 11 / 13", "60.0 FPS", "58.1 FPS", "180 MB", "11 ms", "[OPTIMAL]"]
-    ]
-    perf_widths = [Inches(1.8), Inches(1.0), Inches(1.3), Inches(1.1), Inches(1.0), Inches(1.0)]
-    create_styled_table(doc, perf_headers, perf_data, perf_widths, center_cols=[1, 2, 3, 4, 5])
-    
-    # Bab 7
-    add_heading_1(doc, "BAB 7: KESIMPULAN & REKOMENDASI PENGGUNAAN")
-    add_body(
-        doc,
-        "Berdasarkan seluruh tahapan pengujian fungsional, ergonomi kontrol sentuh, dan pengukuran performa yang telah dilakukan, dapat disimpulkan bahwa gim horor edukasi 3D 'Ketiduran' telah MEMENUHI SELURUH STANDAR KELAYAKAN untuk dimainkan pada perangkat smartphone (mobile) siswa SMK. Tidak ditemukan lagi kendala tombol macet, tata letak terpotong, maupun masalah visibilitas gelap di Lantai 1."
-    )
-    
-    add_heading_2(doc, "Rekomendasi untuk Sesi Uji Coba Bersama Siswa:")
-    add_bullet(doc, "Gunakan peramban Google Chrome Mobile (Android) atau Safari (iOS) versi terbaru untuk kompatibilitas WebGL2 dan Web Audio API terbaik.")
-    add_bullet(doc, "Posisikan smartphone dalam orientasi Landscape (horizontal) dengan kedua ibu jari berada di posisi nyaman (ibu jari kiri untuk pergerakan analog, ibu jari kanan untuk sudut pandang kamera dan tombol aksi).")
-    add_bullet(doc, "Atur tingkat kecerahan layar minimal 60% dan volume suara 50% untuk mendapatkan pengalaman horor atmosferik yang optimal.")
-    
-    # Signatures
-    add_paragraph_signature(doc)
-    
-    file_path = os.path.abspath("GameTester/Laporan_Testing_Mobile.docx")
-    doc.save(file_path)
-    print(f"Berhasil membuat dokumen mobile di: {file_path}")
-
-# ==============================================================================
-# GENERATOR DOKUMEN 2: LAPORAN TESTING MULTIPLAYER (MAIN BERSAMA TEMAN)
-# ==============================================================================
-def build_multiplayer_report():
-    doc = docx.Document()
-    format_doc_defaults(doc, "Laporan Pengujian Multiplayer & Kooperatif")
-    
-    # Title & Metadata
-    add_cover_and_metadata(
-        doc,
-        title="LAPORAN PENGUJIAN FITUR MULTIPLAYER REALTIME & MEKANIK KERJASAMA TIM",
-        subtitle="Evaluasi Sinkronisasi Gerakan Realtime, Kustomisasi Karakter Putra/Putri Berhijab, Sistem Stun & Revive, AI Robot Recharge 3 Detik, dan Larangan Kabur Tanpa Teman",
-        doc_type_tag="Multiplayer Testing Report"
-    )
-    
-    # Bab 1
-    add_heading_1(doc, "BAB 1: RINGKASAN EKSEKUTIF & ARSITEKTUR REALTIME")
-    add_body(
-        doc,
-        "Fitur Main Bersama Teman (Multiplayer Co-op) pada gim edukasi 3D 'Ketiduran' dirancang khusus untuk memfasilitasi pembelajaran kolaboratif bagi siswa SMK SIJA. Melalui mode ini, siswa dituntut untuk tidak hanya memecahkan soal-soal Pendidikan Agama Islam (PAI) secara mandiri, tetapi juga saling bahu-membahu (ta'awun), berbagi strategi pelarian, dan saling menolong saat menghadapi rintangan patroli robot sekolah di malam hari."
-    )
-    add_body(
-        doc,
-        "Arsitektur jaringan mengimplementasikan Supabase Realtime Channels berbasis protokol WebSocket berkecepatan tinggi dengan fallback otomatis ke BroadcastChannel API untuk simulasi jaringan lokal (LAN). Seluruh pertukaran data posisi, orientasi rotasi, status gerakan, status ter-stun (pingsan), dan aksi penyelamatan (revive) disinkronkan secara peer-to-peer terdistribusi dengan latensi rata-rata di bawah 30 milidetik."
-    )
-    
-    make_callout_box(
-        doc,
-        "Mode Multiplayer Co-op telah dilengkapi mekanik penyelamatan tim terlengkap: tertangkap robot tidak langsung Game Over, rekan tim dapat melakukan Revive, robot mengalami jeda Recharge 3 detik & Respawn acak, serta larangan kabur sendirian jika rekan masih pingsan.",
-        title="SOROTAN UTAMA FITUR MABAR",
-        box_type="info"
-    )
-    
-    # Bab 2
-    add_heading_1(doc, "BAB 2: MANAJEMEN LOBBY, KODE KAMAR, & KUSTOMISASI KARAKTER")
-    add_body(
-        doc,
-        "Sebelum memasuki sesi permainan 3D, pemain berkumpul di ruang tunggu digital (Lobby Room) untuk mengonfigurasi sesi dan identitas siswa:"
-    )
-    add_bullet(doc, " Sistem menghasilkan kode kamar acak 4-6 karakter unik (misal: 'SIJA01'). Teman sekelas dapat bergabung ke kamar yang sama dengan memasukkan kode tersebut secara instan.", "1. Sistem Kode Kamar (Room Code):")
-    add_bullet(doc, " Siswa dapat memilih representasi identitas sesuai profil: Siswa Putra (seragam kemeja putih SMK dengan dasi dan celana abu-abu) atau Siswi Putri (seragam putih lengkap dengan jilbab/hijab putih dan rok panjang). Model 3D ini dirender secara akurat di layar seluruh pemain lain.", "2. Kustomisasi Siswa Putra & Siswi Berhijab:")
-    add_bullet(doc, " Seluruh pemain yang bergabung muncul seketika di daftar anggota lobi. Host kamar memiliki kendali penuh untuk menekan tombol 'Mulai Permainan' yang secara otomatis memicu pemuatan dunia 3D bagi seluruh peserta.", "3. Sinkronisasi Presensi Lobi:")
-    
-    # Bab 3
-    add_heading_1(doc, "BAB 3: PENGUJIAN SINKRONISASI REALTIME & INTERAKSI DUNIA 3D")
-    add_body(
-        doc,
-        "Pengujian sinkronisasi dilakukan untuk memastikan pengalaman bermain bersama teman berjalan halus dan konsisten di setiap layar:"
-    )
-    add_bullet(doc, " Gerakan koordinat X, Y, Z teman diinterpolasi secara linear (lerp) pada frekuensi 60Hz sehingga tidak terjadi efek patah-patah (stutter) atau teleportasi kasar.", "a. Sinkronisasi Gerak & Rotasi Tubuh:")
-    add_bullet(doc, " State berjalan/berlari disinkronkan secara realtime sehingga model 3D teman menampilkan animasi langkah kaki dan ayunan tangan yang selaras dengan perpindahan posisi.", "b. Sinkronisasi Animasi Karakter:")
-    add_bullet(doc, " Pengambilan item (kunci master Lantai 1 atau kartu akses Lantai 2) oleh satu pemain langsung terupdate ke seluruh tim dengan notifikasi audio dan pembaharuan status inventori.", "c. Sinkronisasi Status Item & Pintu:")
-    add_bullet(doc, " Untuk berpindah dari Lantai 1 ke Lantai 2, seluruh pemain diwajibkan berdiri di dalam lingkaran kuning (Gathering Zone) tangga. Hal ini mencegah pemain tertinggal sendirian.", "d. Zona Kumpul Tangga (Gathering Zone):")
-    
-    # Bab 4
-    add_heading_1(doc, "BAB 4: PENGUJIAN MEKANIK KHUSUS PENYELAMATAN TIM (CO-OP SURVIVAL)")
-    add_body(
-        doc,
-        "Sesuai kebutuhan gameplay kooperatif yang edukatif dan menantang, sistem telah diperkaya dengan 4 mekanik penyelamatan khusus:"
-    )
-    
-    mech_items = [
-        (
-            "4.1. Sistem Ter-Stun & Revive (Penyelamatan Teman yang Tertangkap)",
-            "Ketika seorang pemain terkejar dan tertangkap oleh robot pengawas, permainan TIDAK langsung berakhir (Game Over). Pemain tersebut masuk ke status 'isStunned' (jatuh pingsan ke lantai) dan tidak dapat bergerak untuk sementara waktu. Selama masih ada minimal satu rekan satu tim yang aktif, permainan terus berjalan. Rekan yang masih aktif dapat mendekati tubuh temannya dalam radius interaksi (< 2.5 meter) dan menekan tombol 'E' di keyboard atau mengetuk tombol 'Bantu' di layar ponsel. Teman yang pingsan akan langsung pulih, berdiri kembali, dan melanjutkan permainan bersama. Kondisi Game Over tim hanya terjadi apabila SELURUH pemain di lantai aktif ter-stun secara bersamaan."
-        ),
-        (
-            "4.2. Siklus Robot: Mengisi Daya (Recharge 3 Detik) & Random Respawn",
-            "Untuk memberikan keadilan (fairness) dan peluang penyelamatan yang realistis, robot pengawas tidak langsung memburu pemain berikutnya setelah berhasil melumpuhkan satu korban. Robot akan membeku di tempat selama 3.0 detik untuk melakukan 'Recharge' (mengisi daya baterai). Selama fase ini, HUD seluruh pemain menampilkan indikator status: '⚡ Robot sedang recharge: X detik tersisa'. Setelah waktu 3 detik habis, robot secara otomatis melakukan teleportasi/respawn ke salah satu titik patroli acak yang jauh dari lokasi pemain. Hal ini mencegah terjadinya spawn-camping oleh robot dan memberikan jendela waktu emas bagi rekan tim untuk membangkitkan temannya."
-        ),
-        (
-            "4.3. Larangan Kabur Tanpa Teman & Notifikasi Toast Pojok Kanan Atas",
-            "Gim ini menjunjung tinggi nilai solidaritas dan persahabatan sejati. Pemain yang telah memegang kunci gerbang keluar sekolah TIDAK DIIZINKAN kabur keluar sendirian jika masih ada rekan satu tim yang sedang ter-stun di dalam sekolah. Jika pemain mencoba membuka pintu gerbang saat rekannya terkapar, pintu akan tetap terkunci dan muncul notifikasi peringatan kecil di pojok kanan atas layar: '❌ Tidak bisa kabur! Tolong temanmu yang pingsan terlebih dahulu!'. Mekanik ini memaksa seluruh anggota tim untuk kembali dan menyelamatkan rekannya sebelum bisa meraih kemenangan bersama."
-        ),
-        (
-            "4.4. Pengerjaan Soal PAI Kolaboratif",
-            "Pada terminal kuis PAI di Lantai 2, pemain dapat berdiskusi menentukan jawaban yang paling tepat mengenai materi kejujuran, tajwid, dan hukum muamalah. Jika salah satu pemain menjawab dengan benar, status teka-teki terpecahkan untuk seluruh tim dan akses tangga menuju atap/gerbang keluar akan terbuka."
-        )
-    ]
-    
-    for m_title, m_desc in mech_items:
-        add_heading_2(doc, m_title)
-        add_body(doc, m_desc)
-        
-    # Bab 5
-    add_heading_1(doc, "BAB 5: TABEL MATRIKS HASIL PENGUJIAN MULTIPLAYER")
-    add_body(
-        doc,
-        "Berikut adalah rekapitulasi pengujian fungsional dan simulasi skenario multiplayer yang melibatkan 2 hingga 4 klien terhubung:"
-    )
-    
-    mp_headers = ["ID Uji", "Fitur / Skenario", "Kondisi Tim", "Hasil yang Diharapkan", "Hasil Aktual", "Status"]
-    mp_data = [
-        ["MP-01", "Room Code Generation", "1 Host", "Kode kamar 4-6 karakter unik terbuat dan siap dibagikan.", "Kode kamar berhasil dibuat dan dapat di-copy ke clipboard.", "[PASS]"],
-        ["MP-02", "Sinkronisasi Karakter 3D", "Pria & Wanita Hijab", "Model seragam siswa putra & siswi berhijab tampil presisi di klien teman.", "Tekstur hijab, kemeja putih, dan badge SIJA ter-render akurat.", "[PASS]"],
-        ["MP-03", "Interpolasi Gerak (Lerp)", "2-4 Pemain Bergerak", "Gerakan pemain lain tampak halus tanpa efek patah-patah / drifting.", "Posisi X/Y/Z di-lerp mulus pada interval 60Hz, zero jitter.", "[PASS]"],
-        ["MP-04", "Pengambilan Kunci Bersama", "Pemain 1 Mengambil Kunci", "Kunci di tangan Pemain 1 terdeteksi oleh Pemain 2 & status pintu update.", "Audio 'klik kunci' terdengar di kedua klien, pintu dapat dibuka.", "[PASS]"],
-        ["MP-05", "Gathering Zone Tangga", "Pemain 1 di tangga, Pemain 2 jauh", "Tangga terkunci hingga Pemain 2 tiba di lingkaran zona kumpul.", "Pesan 'Menunggu seluruh anggota tim...' tampil dengan tepat.", "[PASS]"],
-        ["MP-06", "Sistem Stun Korban Robot", "Pemain 1 Tertangkap Robot", "Pemain 1 jatuh pingsan (isStunned), Pemain 2 tetap aktif bermain.", "Pemain 1 ter-stun, game over tidak terpicu karena ada pemain aktif.", "[PASS]"],
-        ["MP-07", "Robot Recharge 3 Detik", "Robot Sukses Menangkap", "Robot berhenti bergerak selama 3 detik, HUD menampilkan countdown.", "Countdown 'Recharge: 3s..2s..1s' tampil jelas di HUD seluruh pemain.", "[PASS]"],
-        ["MP-08", "Random Respawn Robot", "Selesai Recharge 3 Detik", "Robot berpindah secara acak ke waypoint patroli yang jauh.", "Robot respawn acak tanpa spawn-camping di tubuh korban.", "[PASS]"],
-        ["MP-09", "Mekanik Revive Teman", "Pemain 2 Mendekat (<2.5m) & Tekan E", "Pemain 1 bangkit berdiri, status pingsan pulih menjadi aktif.", "Animasi revive sukses, kedua pemain kembali siap melanjutkan misi.", "[PASS]"],
-        ["MP-10", "Anti-Solo Escape Toast", "Pemain 2 Menuju Gerbang saat Teman Stun", "Gerbang terkunci, muncul toast di pojok kanan atas layar.", "Toast '❌ Tidak bisa kabur! Tolong temanmu...' muncul di kanan atas.", "[PASS]"],
-        ["MP-11", "Kondisi Tim Game Over", "Seluruh Anggota Tim Ter-Stun", "Memicu layar Game Over kolektif bagi seluruh pemain di ruangan.", "Game Over tim terpicu dengan rapi, opsi restart kamar tersedia.", "[PASS]"],
-        ["MP-12", "Kondisi Tim Kemenangan", "Semua Pemain Lolos ke Luar", "Memicu layar Victory kolektif dan memutar jingle kemenangan PAI.", "Modal Kemenangan Tim muncul serempak di seluruh layar gawai.", "[PASS]"],
-        ["MP-13", "Kuis PAI Kolaboratif", "Penyelesaian Soal PAI", "Jawaban benar oleh satu pemain membuka akses tangga bagi tim.", "Progress kuis tersinkronisasi 100% tanpa inkonsistensi status.", "[PASS]"],
-        ["MP-14", "Penanganan Disconnect", "1 Pemain Menutup Browser", "Sesi permainan tidak crash, data pemain keluar dibersihkan rapi.", "Karakter yang keluar otomatis dihapus dari scene 3D tanpa error.", "[PASS]"]
-    ]
-    mp_widths = [Inches(0.7), Inches(1.3), Inches(1.2), Inches(1.4), Inches(1.3), Inches(0.6)]
-    create_styled_table(doc, mp_headers, mp_data, mp_widths, center_cols=[0, 5])
-    
-    # Bab 6
-    add_heading_1(doc, "BAB 6: ANALISIS LATENSI JARINGAN & BEBAN BANDWIDTH")
-    add_body(
-        doc,
-        "Untuk memastikan kelancaran saat sesi mabar bersama teman-teman di lingkungan sekolah, dilakukan pengukuran parameter Quality of Service (QoS) jaringan pada dua skenario koneksi:"
-    )
-    
-    net_headers = ["Skenario Jaringan", "Rata-Rata Latensi (Ping)", "Paket Hilang (Packet Loss)", "Konsumsi Bandwidth", "Kelayakan Sesi"]
-    net_data = [
-        ["Wi-Fi Laboratorium SIJA", "14.2 ms", "0.00 %", "4.1 KB/detik per klien", "[OPTIMAL]"],
-        ["Tethering / Hotspot Seluler 4G", "42.8 ms", "0.15 %", "4.3 KB/detik per klien", "[OPTIMAL]"],
-        ["Jaringan Kuota Seluler 5G", "22.5 ms", "0.02 %", "4.2 KB/detik per klien", "[OPTIMAL]"]
-    ]
-    net_widths = [Inches(1.8), Inches(1.3), Inches(1.3), Inches(1.2), Inches(0.9)]
-    create_styled_table(doc, net_headers, net_data, net_widths, center_cols=[1, 2, 3, 4])
-    
-    add_body(
-        doc,
-        "Catatan Teknis: Konsumsi bandwidth yang sangat hemat (~4 KB/detik) tercapai berkat teknik transmisi delta-state, di mana hanya koordinat dan status yang mengalami perubahan yang dikirimkan melalui channel WebSocket Supabase."
-    )
-    
-    # Bab 7
-    add_heading_1(doc, "BAB 7: KESIMPULAN & PANDUAN PELAKSANAAN UJI COBA BERSAMA TEMAN")
-    add_body(
-        doc,
-        "Hasil pengujian membuktikan bahwa sistem multiplayer realtime pada gim 'Ketiduran' telah berfungsi sempurna, tangguh, dan sarat akan nilai edukasi kerjasama. Mekanik Stun & Revive berhasil mengubah pengalaman bermain menjadi sangat mendebarkan sekaligus mendidik rasa kepedulian antarsiswa."
-    )
-    
-    add_heading_2(doc, "Panduan & Prosedur Operasional Uji Coba Lapangan Bersama Teman:")
-    add_bullet(doc, "Tentukan satu siswa sebagai 'Host' kamar untuk membuat Room Code dan bagikan kodenya kepada 1 hingga 3 rekan tim lainnya.", "Langkah 1 (Pembentukan Kamar):")
-    add_bullet(doc, "Bagi tugas dalam tim sebelum masuk: 1 siswa sebagai 'Umpan/Runner' (mengecoh robot), 1 siswa sebagai 'Scout' (mencari kunci master), dan 1-2 siswa sebagai 'Scholar/Medic' (menjawab kuis PAI dan siap menolong jika ada yang tertangkap).", "Langkah 2 (Strategi Kolaborasi):")
-    add_bullet(doc, "Jika rekan tertangkap robot, jangan panik! Manfaatkan jendela waktu 3 detik ketika robot sedang 'Recharge' untuk segera mendekati korban dan menekan tombol 'E' / tap tombol 'Bantu'.", "Langkah 3 (Penyelamatan Rekan):")
-    add_bullet(doc, "Jangan pernah mencoba kabur ke gerbang sendirian jika ada teman yang masih pingsan, karena gerbang otomatis terkunci dan sistem menuntut seluruh anggota tim selamat bersama.", "Langkah 4 (Kemenangan Bersama):")
-    
-    # Signatures
-    add_paragraph_signature(doc)
-    
-    file_path = os.path.abspath("GameTester/Laporan_Testing_Multiplayer.docx")
-    doc.save(file_path)
-    print(f"Berhasil membuat dokumen multiplayer di: {file_path}")
-
-def add_paragraph_signature(doc):
-    """Menambahkan lembar tanda tangan pengesahan di akhir dokumen."""
-    doc.add_paragraph().paragraph_format.space_after = Pt(12)
-    
+def add_signatures_block(doc):
+    """Menambahkan kolom tanda tangan tester dan guru pembimbing."""
     sig_table = doc.add_table(rows=3, cols=2)
     sig_table.alignment = WD_TABLE_ALIGNMENT.CENTER
     sig_table.autofit = False
-    set_table_borders(sig_table, color="FFFFFF", sz="0", val="none") # No borders
+    set_table_borders(sig_table, color="FFFFFF", sz="0", val="none")
     
-    col_w = [Inches(3.2), Inches(3.3)]
+    col_w = [Inches(3.4), Inches(3.5)]
     
-    # Row 0: Tanggal & Jabatan
     r0 = sig_table.rows[0]
     r0.cells[0].width = col_w[0]
     r0.cells[1].width = col_w[1]
     
     p0 = r0.cells[0].paragraphs[0]
     p0.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    run0 = p0.add_run("Mengetahui,\nGuru Pembimbing Mata Pelajaran SIJA")
+    run0 = p0.add_run("Mengetahui,\nGuru Pembimbing SIJA")
     run0.font.name = "Calibri"
-    run0.font.size = Pt(10)
+    run0.font.size = Pt(9.5)
     
     p1 = r0.cells[1].paragraphs[0]
     p1.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    run1 = p1.add_run("Disusun dan Diuji Oleh,\nLead Developer & Tim Siswa SIJA")
+    run1 = p1.add_run("Tanda Tangan Penguji (Tester),\nSiswa Penguji SIJA SMK")
     run1.font.name = "Calibri"
-    run1.font.size = Pt(10)
+    run1.font.size = Pt(9.5)
     
-    # Row 1: Spacing tanda tangan
     r1 = sig_table.rows[1]
-    p_sp0 = r1.cells[0].paragraphs[0]
-    p_sp0.add_run("\n\n\n")
-    p_sp1 = r1.cells[1].paragraphs[0]
-    p_sp1.add_run("\n\n\n")
+    r1.cells[0].paragraphs[0].add_run("\n\n\n")
+    r1.cells[1].paragraphs[0].add_run("\n\n\n")
     
-    # Row 2: Nama Terang
     r2 = sig_table.rows[2]
     p_n0 = r2.cells[0].paragraphs[0]
     p_n0.alignment = WD_ALIGN_PARAGRAPH.CENTER
     rn0 = p_n0.add_run("( Ibu Kuri )")
     rn0.bold = True
     rn0.font.name = "Calibri"
-    rn0.font.size = Pt(10.5)
+    rn0.font.size = Pt(10)
     
     p_n1 = r2.cells[1].paragraphs[0]
     p_n1.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    rn1 = p_n1.add_run("( Alif & Rekan Tim SIJA )")
-    rn1.bold = True
+    rn1 = p_n1.add_run("( ............................................................ )")
     rn1.font.name = "Calibri"
-    rn1.font.size = Pt(10.5)
+    rn1.font.size = Pt(10)
+
+# ==============================================================================
+# 1. GENERATOR LEMBAR TESTER MOBILE (BELUM DIISI)
+# ==============================================================================
+def build_blank_mobile_tester_sheet():
+    doc = docx.Document()
+    format_doc_defaults(doc, "Formulir Uji Coba Mobile (Smartphone)")
+    
+    add_header_block(
+        doc,
+        title="LEMBAR PENGUJIAN PENGGUNA (TESTER SHEET) - PLATFORM MOBILE",
+        subtitle="Formulir Checklist Pengujian Responsivitas UI/UX, Kontrol Sentuh, Visibilitas 3D, dan Performa Smartphone pada Gim 'Ketiduran'",
+        doc_tag="Mobile Tester Sheet"
+    )
+    
+    # 1. Identitas Tester (Siap Diisi)
+    add_heading_1(doc, "A. IDENTITAS PENGUJI (TESTER PROFILE)")
+    add_body(doc, "Silakan isi data identitas dan perangkat smartphone yang Anda gunakan untuk pengujian:")
+    
+    fields = [
+        ("Nama Lengkap Tester", "..........................................................................................................."),
+        ("Kelas / Program Keahlian", "SIJA SMK ( .................................................................................... )"),
+        ("Nomor Presensi (Absen)", "..........................................................................................................."),
+        ("Merek & Tipe Smartphone", "................................................................... (Contoh: Redmi Note 12 / Samsung A54)"),
+        ("Sistem Operasi Smartphone", "☐ Android (Versi: ...........)        ☐ iOS / iPhone (Versi: ...........)"),
+        ("Peramban Web (Browser)", "☐ Google Chrome Mobile        ☐ Safari Mobile        ☐ Lainnya: ....................."),
+        ("Tanggal & Waktu Pengujian", "Tanggal: ....... November 2026   |   Pukul: ............... WIB")
+    ]
+    add_fillable_tester_profile(doc, fields)
+    
+    # 2. Petunjuk Pengisian
+    make_callout_box(
+        doc,
+        "1. Buka tautan gim 'Ketiduran' pada browser smartphone Anda, pastikan koneksi internet stabil.\n"
+        "2. Putar posisi smartphone menjadi mendatar / LANDSCAPE (horizontal).\n"
+        "3. Ikuti setiap langkah instruksi skenario pengujian pada Tabel B di bawah ini secara berurutan.\n"
+        "4. Berikan tanda centang (✔) pada kolom '☐ PASS' jika fitur berhasil berjalan lancar, atau '☐ FAIL' jika terjadi eror/macet.\n"
+        "5. Tuliskan kendala yang Anda rasakan pada kolom 'Catatan / Temuan Khusus'.",
+        title="PETUNJUK PENGERJAAN UNTUK TESTER",
+        box_type="info"
+    )
+    
+    # 3. Tabel Checklist Skenario Pengujian Mobile (Blangko Siap Centang)
+    add_heading_1(doc, "B. TABEL CHECKLIST SKENARIO PENGUJIAN MOBILE")
+    add_body(doc, "Lakukan pengujian berikut dan beri tanda centang pada status pengujian:")
+    
+    headers = ["No.", "Komponen Uji", "Instruksi Langkah Pengujian", "Hasil yang Diharapkan", "Status Hasil", "Catatan / Temuan Khusus"]
+    col_widths = [Inches(0.4), Inches(1.2), Inches(1.7), Inches(1.6), Inches(0.9), Inches(1.1)]
+    
+    test_cases = [
+        [
+            "1",
+            "Virtual Joystick\n(Analog Kiri)",
+            "Sentuh dan geser jempol kiri di area lingkaran analog bawah untuk maju, mundur, dan menyamping.",
+            "Karakter berjalan mulus sesuai arah drag jempol, tidak tersendat atau bergerak sendiri (drifting).",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "2",
+            "Touch Look Kamera\n(Usapan Kanan)",
+            "Usap jempol kanan pada area layar sebelah kanan (di atas tombol aksi) untuk memutar kamera 360°.",
+            "Sudut pandang kamera berputar bebas, halus, dan responsif mengikuti usapan jari.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "3",
+            "Tombol Senter",
+            "Ketuk tombol ikon senter di sisi kanan bawah layar berulang kali.",
+            "Lampu senter menyala dan padam seketika tanpa delay sentuhan atau macet.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "4",
+            "Tombol Lari\n(Sprint)",
+            "Tekan dan tahan tombol ikon petir/sepatu lari sembari menggerakkan analog virtual.",
+            "Kecepatan karakter meningkat signifikan saat lari dan normal kembali saat dilepas.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "5",
+            "Tombol Petunjuk\n(Hint)",
+            "Ketuk tombol ikon lampu/tanda tanya petunjuk objektif misi.",
+            "Muncul teks petunjuk misi yang jelas dan tidak menghalangi kontrol navigasi.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "6",
+            "Letak Nametag\n(Badge Nama)",
+            "Amati posisi teks nama pemain saat kedua jempol Anda aktif memegang analog dan kamera.",
+            "Nama pemain berada di tengah bawah layar dan TIDAK tertutup oleh jempol kiri atau analog.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "7",
+            "Modal Soal PAI",
+            "Dekati papan/terminal kuis PAI di Lantai 2 dan tekan tombol interaksi sentuh.",
+            "Kotak kuis tampil proporsional, teks soal terbaca jelas, tombol opsi A/B/C/D nyaman ditekan.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "8",
+            "Pop-up Kemenangan\n(Victory Modal)",
+            "Selesaikan gim hingga berhasil mencapai dan membuka gerbang keluar sekolah.",
+            "Layar kemenangan pas di layar HP (tidak terpotong ke bawah) dan tombol 'Main Lagi' dapat diklik.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "9",
+            "Pop-up Kekalahan\n(Game Over)",
+            "Biarkan karakter didekati robot pengawas hingga tertangkap pada mode uji mandiri.",
+            "Layar Game Over tampil utuh dengan tombol 'Coba Lagi' yang mudah ditekan.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "10",
+            "Visibilitas Lantai 1",
+            "Amati area rumput luar dan koridor Lantai 1 pada kondisi malam hari.",
+            "Lantai rumput berwarna hijau cerah alami (#1e5429), lingkungan tidak gelap gulita dan jelas dilihat.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "11",
+            "Spawning Kunci Master",
+            "Mulai ulang permainan 2-3 kali dan cari posisi kunci master Lantai 1.",
+            "Kunci master berpindah acak di salah satu landmark (Pos Satpam/Meja Piket/Kantin/Lapangan).",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "12",
+            "Audio Speaker HP",
+            "Nyalakan volume HP sekitar 50% dan dengarkan efek langkah kaki, senter, dan peringatan robot.",
+            "Audio jernih melalui speaker HP, tidak ada suara kresek-kresek atau keterlambatan bunyi.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ]
+    ]
+    add_checklist_table(doc, headers, test_cases, col_widths, center_cols=[0, 4])
+    
+    # 4. Formulir Evaluasi Performa Smartphone
+    add_heading_1(doc, "C. EVALUASI PERFORMA & KELANCARAN SMARTPHONE (DIISI OLEH TESTER)")
+    add_body(doc, "Beri tanda centang pada kondisi performa yang Anda rasakan selama bermain di smartphone:")
+    
+    perf_fields = [
+        ("Kelancaran Gerakan (FPS)", "☐ Sangat Mulus (60 FPS)       ☐ Cukup Lancar (30 - 45 FPS)       ☐ Patah-patah (< 30 FPS)"),
+        ("Respon Layar Sentuh (Touch)", "☐ Sangat Cepat / Instan       ☐ Ada Sedikit Keterlambatan       ☐ Sering Meleset / Macet"),
+        ("Suhu HP Setelah 15 Menit", "☐ Dingin / Hangat Normal      ☐ Terasa Agak Panas               ☐ Sangat Panas (Overheat)"),
+        ("Konsumsi Baterai", "Baterai Sebelum Main: ......... %   |   Baterai Sesudah Main: ......... %   |   Durasi: ........ Menit"),
+        ("Catatan Khusus Performa", "...............................................................................................................................................")
+    ]
+    add_fillable_tester_profile(doc, perf_fields)
+    
+    # 5. Tabel Catatan Kendala / Bug Baru (Blangko Kosong)
+    add_heading_1(doc, "D. TEMUAN KENDALA / GLITCH / BUG BARU (JIKA ADA)")
+    add_body(doc, "Tuliskan kendala teknis atau kejanggalan tampilan baru yang Anda temui selama pengujian:")
+    add_blank_bug_table(doc, num_rows=4)
+    
+    # 6. Kuisioner UX & Kenyamanan Bermain
+    add_heading_1(doc, "E. KUISIONER KENYAMANAN BERMAIN (USABILITY SCORING)")
+    add_body(doc, "Berikan penilaian Anda dari angka 1 (Sangat Buruk) sampai 5 (Sangat Bagus):")
+    
+    mobile_questions = [
+        "Kemudahan mengendalikan arah jalan karakter dengan analog jempol kiri",
+        "Kenyamanan mengarahkan sudut pandang kamera dengan usapan jempol kanan",
+        "Kejelasan teks soal Pendidikan Agama Islam (PAI) pada layar ponsel",
+        "Tingkat kecerahan dan kontras visual lingkungan sekolah pada Lantai 1",
+        "Ketepatan ukuran pop-up menu kemenangan dan tombol-tombol antarmuka",
+        "Keseruan dan tantangan suasana horor edukatif secara keseluruhan di HP"
+    ]
+    add_rating_questionnaire(doc, mobile_questions)
+    
+    # 7. Kotak Saran & Masukan
+    add_heading_1(doc, "F. SARAN & MASUKAN PENGEMBANGAN DARI TESTER")
+    add_blank_feedback_box(doc, "Tuliskan saran, ide, atau kritik Anda untuk penyempurnaan gim ini:")
+    
+    # 8. Lembar Tanda Tangan
+    add_heading_1(doc, "G. PENGESAHAN PENYERAHAN LEMBAR PENGUJIAN")
+    add_signatures_block(doc)
+    
+    file_path = os.path.abspath("GameTester/Laporan_Testing_Mobile.docx")
+    doc.save(file_path)
+    print(f"Berhasil membuat lembar tester mobile blangko di: {file_path}")
+
+# ==============================================================================
+# 2. GENERATOR LEMBAR TESTER MULTIPLAYER (BELUM DIISI)
+# ==============================================================================
+def build_blank_multiplayer_tester_sheet():
+    doc = docx.Document()
+    format_doc_defaults(doc, "Formulir Uji Coba Mabar (Multiplayer)")
+    
+    add_header_block(
+        doc,
+        title="LEMBAR PENGUJIAN PENGGUNA (TESTER SHEET) - FITUR MULTIPLAYER REALTIME",
+        subtitle="Formulir Checklist Pengujian Sesi Mabar, Sinkronisasi Gerak, Mekanik Stun & Revive, AI Robot Recharge 3 Detik, dan Anti-Solo Escape",
+        doc_tag="Multiplayer Tester Sheet"
+    )
+    
+    # 1. Identitas Tim Tester (Siap Diisi)
+    add_heading_1(doc, "A. IDENTITAS TIM PENGUJI (MULTIPLAYER SQUAD)")
+    add_body(doc, "Silakan isi data identitas Anda beserta teman-teman satu tim yang bermain bersama dalam satu room:")
+    
+    mp_fields = [
+        ("Nama Lengkap Tester", "..........................................................................................................."),
+        ("Peran Utama dalam Tim", "☐ Runner (Umpan)   ☐ Scout (Pencari Kunci)   ☐ Scholar (Penjawab PAI)   ☐ Medic (Penyelamat)"),
+        ("Kode Kamar (Room Code)", "................................................................... (Contoh: SIJA01)"),
+        ("Nama Rekan 1 (Teman Satu Tim)", "..........................................................................................................."),
+        ("Nama Rekan 2 (Teman Satu Tim)", "..........................................................................................................."),
+        ("Model Karakter yang Dipilih", "☐ Siswa Putra (Kemeja Putih SMK)        ☐ Siswi Putri (Seragam Hijab Putih)"),
+        ("Koneksi Internet yang Digunakan", "☐ Wi-Fi Sekolah / Laboratorium SIJA        ☐ Tethering / Hotspot Seluler (4G/5G)"),
+        ("Tanggal & Waktu Sesi Mabar", "Tanggal: ....... November 2026   |   Pukul: ............... WIB")
+    ]
+    add_fillable_tester_profile(doc, mp_fields)
+    
+    # 2. Petunjuk Pengisian
+    make_callout_box(
+        doc,
+        "1. Tentukan 1 orang teman sebagai Host Kamar untuk membuat Room Code, lalu anggota lainnya bergabung (Join Room).\n"
+        "2. Pastikan seluruh teman satu tim memilih karakter dan telah berkumpul di lobi sebelum Host menekan tombol mulai.\n"
+        "3. Ujilah skenario kerjasama tim sesuai langkah-langkah pada Tabel B di bawah ini.\n"
+        "4. Berikan tanda centang (✔) pada '☐ PASS' jika fitur sinkronisasi dan penyelamatan tim berfungsi dengan baik.\n"
+        "5. Berikan tanda centang (✔) pada '☐ FAIL' jika terjadi desinkronisasi atau bug, lalu tulis penjelasannya pada kolom catatan.",
+        title="PETUNJUK PENGERJAAN PENGUJIAN MULTIPLAYER",
+        box_type="info"
+    )
+    
+    # 3. Tabel Checklist Skenario Pengujian Multiplayer (Blangko Siap Centang)
+    add_heading_1(doc, "B. TABEL CHECKLIST SKENARIO PENGUJIAN MULTIPLAYER")
+    add_body(doc, "Jalankan skenario kolaborasi berikut bersama tim dan beri tanda centang pada status hasil uji:")
+    
+    mp_headers = ["No.", "Skenario Uji Co-op", "Instruksi Langkah Pengujian Bersama Teman", "Hasil yang Diharapkan", "Status Hasil", "Catatan / Temuan Khusus"]
+    mp_widths = [Inches(0.4), Inches(1.3), Inches(1.7), Inches(1.6), Inches(0.9), Inches(1.0)]
+    
+    mp_test_cases = [
+        [
+            "1",
+            "Kamar & Kode Room\n(Room Code)",
+            "Host membuat kode kamar acak, lalu rekan tim memasukkan kode kamar tersebut untuk masuk.",
+            "Seluruh pemain berhasil berkumpul di ruang tunggu yang sama dalam waktu singkat (<3 detik).",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "2",
+            "Kustomisasi Siswa &\nSiswi Berhijab",
+            "Minta teman memilih karakter Siswi Berhijab dan perhatikan tampilan 3D-nya di layar Anda.",
+            "Model 3D seragam putih abu-abu dan jilbab/hijab teman terlihat jelas dan rapi di layar Anda.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "3",
+            "Kelancaran Gerak\n(Realtime Sync)",
+            "Minta rekan tim berlari mengitari lorong sekolah dan amati kelancaran langkah kakinya.",
+            "Gerakan teman terlihat mengalir mulus (interpolasi 60Hz), tidak patah-patah atau melompat kasar.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "4",
+            "Sinkronisasi Kunci\nLantai 1",
+            "Biarkan salah satu rekan memungut kunci master di Lantai 1.",
+            "Kunci di lantai langsung lenyap di seluruh layar pemain, ada bunyi klik, dan pintu dapat dibuka.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "5",
+            "Zona Kumpul Tangga\n(Gathering Zone)",
+            "Satu pemain berdiri di lingkaran kuning tangga sementara rekan lainnya sengaja berdiri di luar.",
+            "Tangga menolak transisi dan menampilkan pesan bahwa seluruh pemain harus berada di lingkaran.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "6",
+            "Sistem Pingsan\n(Stun Mechanism)",
+            "Sengaja biarkan salah satu rekan tertangkap oleh robot, sementara pemain lain menjaga jarak aman.",
+            "Pemain yang tertangkap jatuh pingsan (ter-stun), dan game TIDAK langsung berakhir Game Over.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "7",
+            "Robot Mengisi Daya\n(Recharge 3 Detik)",
+            "Perhatikan tingkah robot tepat setelah ia berhasil melumpuhkan rekan Anda.",
+            "Robot membeku diam selama 3 detik, dan pada HUD pemain muncul status countdown 'Robot Recharge'.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "8",
+            "Robot Respawn Acak\n(Random Teleport)",
+            "Amati posisi robot setelah hitungan 3 detik recharge selesai.",
+            "Robot berpindah/respawn secara acak ke waypoint jauh, tidak menunggui (camping) tubuh korban.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "9",
+            "Menolong Teman\n(Revive Mechanism)",
+            "Dekati teman yang sedang pingsan (<2.5 meter) dan tekan tombol 'E' di keyboard atau tap 'Bantu' di HP.",
+            "Teman yang pingsan pulih, berdiri kembali, dan dapat langsung melanjutkan permainan bersama.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "10",
+            "Larangan Kabur\n(Anti-Solo Escape)",
+            "Saat seorang rekan sedang pingsan (ter-stun), cobalah membuka gerbang keluar sekolah sendirian.",
+            "Gerbang terkunci dan muncul notifikasi peringatan di kanan atas: '❌ Tolong temanmu yang pingsan!'.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "11",
+            "Kondisi Tim Kalah\n(Team Game Over)",
+            "Biarkan robot melumpuhkan SELURUH anggota tim hingga semuanya dalam kondisi pingsan bersamaan.",
+            "Layar Game Over tim muncul secara serempak di seluruh layar gawai pemain dengan opsi ulangi.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ],
+        [
+            "12",
+            "Kuis PAI & Menang\nBersama Tim",
+            "Diskusikan jawaban soal PAI bersama tim di Lantai 2, selesaikan kuis, lalu lari bersama ke gerbang luar.",
+            "Jawaban benar membuka tangga bagi seluruh tim, dan jika semua tiba di luar, layar Victory muncul serempak.",
+            "☐ PASS\n☐ FAIL",
+            ""
+        ]
+    ]
+    add_checklist_table(doc, mp_headers, mp_test_cases, mp_widths, center_cols=[0, 4])
+    
+    # 4. Formulir Evaluasi Kualitas Jaringan & Sinkronisasi
+    add_heading_1(doc, "C. EVALUASI KUALITAS JARINGAN REALTIME (DIISI OLEH TESTER)")
+    add_body(doc, "Beri tanda centang pada kondisi stabilitas koneksi yang Anda rasakan selama bermain bersama teman:")
+    
+    net_fields = [
+        ("Kestabilan Sesi Mabar", "☐ Sangat Stabil (Lancar Terus)    ☐ Kadang Delay Sedikit (1-2 detik)    ☐ Pernah Terputus / DC"),
+        ("Sinkronisasi Gerak Rekan", "☐ Sangat Mulus / Mengalir         ☐ Sedikit Patah-patah                ☐ Sering Teleportasi Kasar"),
+        ("Respon Menolong (Revive)", "☐ Instan Langsung Berdiri         ☐ Butuh Menekan Tombol Berulang Kali  ☐ Gagal Menolong"),
+        ("Kecepatan Notifikasi Toast", "☐ Langsung Muncul di Kanan Atas   ☐ Ada Keterlambatan Tampil            ☐ Tidak Muncul"),
+        ("Catatan Khusus Jaringan", "...............................................................................................................................................")
+    ]
+    add_fillable_tester_profile(doc, net_fields)
+    
+    # 5. Tabel Catatan Kendala / Glitch Multiplayer (Blangko Kosong)
+    add_heading_1(doc, "D. TEMUAN KENDALA MULTIPLAYER / DESINKRONISASI (JIKA ADA)")
+    add_body(doc, "Tuliskan kendala sinkronisasi atau perilaku ganjil yang Anda alami saat bermain bersama:")
+    add_blank_bug_table(doc, num_rows=4)
+    
+    # 6. Kuisioner Pengalaman Mabar & Kerjasama Tim
+    add_heading_1(doc, "E. KUISIONER KERJASAMA TIM & GAMEPLAY (TEAMWORK SCORING)")
+    add_body(doc, "Berikan penilaian Anda dari angka 1 (Sangat Kurang) sampai 5 (Sangat Memuaskan):")
+    
+    mp_questions = [
+        "Keseruan dan ketegangan mekanik tolong-menolong saat rekan pingsan tertangkap robot",
+        "Keadilan sistem jeda 3 detik (recharge) dan respawn acak robot agar tidak terjadi spawn-camping",
+        "Efektivitas peringatan larangan kabur sendirian dalam memupuk rasa solidaritas sesama teman",
+        "Manfaat diskusi bersama teman dalam memecahkan soal-soal Pendidikan Agama Islam (PAI)",
+        "Kemudahan proses pembuatan kamar (Room Code) dan bergabung ke room teman sekelas",
+        "Tingkat kepuasan dan keseruan bermain mode mabar kooperatif secara keseluruhan"
+    ]
+    add_rating_questionnaire(doc, mp_questions)
+    
+    # 7. Kotak Saran & Masukan
+    add_heading_1(doc, "F. SARAN & MASUKAN UNTUK MODE MULTIPLAYER")
+    add_blank_feedback_box(doc, "Tuliskan usulan fitur baru, kritik, atau strategi perbaikan untuk sesi mabar berikutnya:")
+    
+    # 8. Lembar Tanda Tangan
+    add_heading_1(doc, "G. PENGESAHAN PENYERAHAN LEMBAR PENGUJIAN")
+    add_signatures_block(doc)
+    
+    file_path = os.path.abspath("GameTester/Laporan_Testing_Multiplayer.docx")
+    doc.save(file_path)
+    print(f"Berhasil membuat lembar tester multiplayer blangko di: {file_path}")
 
 if __name__ == "__main__":
     os.makedirs("GameTester", exist_ok=True)
-    print("Mulai membuat Laporan_Testing_Mobile.docx...")
-    build_mobile_report()
-    print("Mulai membuat Laporan_Testing_Multiplayer.docx...")
-    build_multiplayer_report()
-    print("Seluruh dokumen berhasil dibuat!")
+    print("Mulai menghasilkan lembar tester mobile blangko...")
+    build_blank_mobile_tester_sheet()
+    print("Mulai menghasilkan lembar tester multiplayer blangko...")
+    build_blank_multiplayer_tester_sheet()
+    print("Selesai! Seluruh file tester sheet blangko siap dibagikan.")
