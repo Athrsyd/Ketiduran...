@@ -90,7 +90,7 @@ export default function App() {
       <FloorTransitionModal />
 
       {/* Interactive PAI Question Modal */}
-      {activeQuestion !== null && <QuestionModal question={activeQuestion} />}
+      {activeQuestion !== null && <QuestionModal key={activeQuestion.id} question={activeQuestion} />}
 
       {/* Interactive Mission & Objective Hint Modal */}
       {isHintOpen && <HintModal />}

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Question,
   MultipleChoiceQuestion,
@@ -29,12 +29,23 @@ interface QuestionModalProps {
 export const QuestionModal: React.FC<QuestionModalProps> = ({ question }) => {
   const closeQuestion = useGameStore((s) => s.closeQuestion);
   const solveQuestion = useGameStore((s) => s.solveQuestion);
+  const replaceQuestionOnWrong = useGameStore((s) => s.replaceQuestionOnWrong);
   const myId = useGameStore((s) => s.myId);
   const roomCode = useGameStore((s) => s.roomCode);
 
   // Status state
   const [feedback, setFeedback] = useState<{ isError: boolean; message: string } | null>(null);
   const [isCompleted, setIsCompleted] = useState<boolean>(false);
+  const [isSwapping, setIsSwapping] = useState<boolean>(false);
+  const swapTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (swapTimerRef.current !== null) {
+        clearTimeout(swapTimerRef.current);
+      }
+    };
+  }, []);
 
   // Type 1: Multiple Choice state
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
@@ -54,6 +65,7 @@ export const QuestionModal: React.FC<QuestionModalProps> = ({ question }) => {
 
   // Handlers for Question Submissions
   const handleSubmit = () => {
+    if (isCompleted || isSwapping) return;
     let isValid = false;
 
     if (question.type === 'multiple_choice') {
@@ -86,22 +98,39 @@ export const QuestionModal: React.FC<QuestionModalProps> = ({ question }) => {
       });
     } else {
       sound.playWrong();
+      setIsSwapping(true);
       setFeedback({
         isError: true,
-        message: 'Jawaban belum tepat, ayo coba teliti lagi!',
+        message: 'Jawaban belum tepat! Soal otomatis diganti dengan soal baru...',
       });
-      // Reset current selections per requirement so student can retry
-      if (question.type === 'multiple_choice') {
-        setSelectedOptionId(null);
-      } else if (question.type === 'word_arrange') {
-        setPlacedWordIds([]);
-      } else if (question.type === 'match_pairs') {
-        setSelectedLeftId(null);
-        setMatches({});
-      } else if (question.type === 'category_sort') {
-        setSelectedItemId(null);
-        setPlacements({});
+
+      if (swapTimerRef.current !== null) {
+        clearTimeout(swapTimerRef.current);
       }
+      swapTimerRef.current = window.setTimeout(() => {
+        const nextQuestion = replaceQuestionOnWrong(question.id);
+        if (nextQuestion) {
+          multiplayerSync.send({
+            type: 'QUESTION_REPLACED',
+            senderId: myId,
+            roomCode,
+            payload: {
+              wrongQuestionId: question.id,
+              newQuestionId: nextQuestion.id,
+            },
+            timestamp: Date.now(),
+          });
+        } else {
+          // Fallback reset if no replacement exists
+          setIsSwapping(false);
+          setSelectedOptionId(null);
+          setPlacedWordIds([]);
+          setSelectedLeftId(null);
+          setMatches({});
+          setSelectedItemId(null);
+          setPlacements({});
+        }
+      }, 1200);
     }
   };
 
@@ -157,7 +186,7 @@ export const QuestionModal: React.FC<QuestionModalProps> = ({ question }) => {
                 return (
                   <button
                     key={opt.id}
-                    disabled={isCompleted}
+                    disabled={isCompleted || isSwapping}
                     onClick={() => {
                       sound.playInteract();
                       setSelectedOptionId(opt.id);
@@ -520,10 +549,24 @@ export const QuestionModal: React.FC<QuestionModalProps> = ({ question }) => {
           {!isCompleted ? (
             <button
               onClick={handleSubmit}
-              className="px-5 py-2 sm:px-6 sm:py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 active:scale-95 transition flex items-center gap-2 cursor-pointer touch-manipulation"
+              disabled={isSwapping}
+              className={`px-5 py-2 sm:px-6 sm:py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-lg transition flex items-center gap-2 touch-manipulation ${
+                isSwapping
+                  ? 'bg-amber-500/80 text-slate-950 cursor-wait opacity-85'
+                  : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/20 active:scale-95 cursor-pointer'
+              }`}
             >
-              <span>Periksa Jawaban</span>
-              <ArrowRight size={16} />
+              {isSwapping ? (
+                <>
+                  <RefreshCw size={16} className="animate-spin" />
+                  <span>Mengganti Soal...</span>
+                </>
+              ) : (
+                <>
+                  <span>Periksa Jawaban</span>
+                  <ArrowRight size={16} />
+                </>
+              )}
             </button>
           ) : (
             <button

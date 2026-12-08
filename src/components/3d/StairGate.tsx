@@ -5,6 +5,7 @@
 
 import React, { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { Text } from '@react-three/drei';
 import * as THREE from 'three';
 import { useGameStore } from '../../store/gameStore';
 
@@ -68,25 +69,42 @@ export const StairGate = React.memo<StairGateProps>(({
 
   return (
     <group position={position}>
-      {/* Outer Metal / Stone Pillars */}
+      {/* Outer Metal / Stone Pillars (Seamlessly join adjoining walls) */}
       <mesh position={[-halfWidth, 2.0, 0]}>
-        <boxGeometry args={[0.5, 4.0, 0.5]} />
-        <meshStandardMaterial color="#1e293b" metalness={0.9} roughness={0.3} />
+        <boxGeometry args={[0.6, 4.0, 0.6]} />
+        <meshStandardMaterial color="#1e293b" metalness={0.8} roughness={0.35} />
       </mesh>
       <mesh position={[halfWidth, 2.0, 0]}>
-        <boxGeometry args={[0.5, 4.0, 0.5]} />
-        <meshStandardMaterial color="#1e293b" metalness={0.9} roughness={0.3} />
+        <boxGeometry args={[0.6, 4.0, 0.6]} />
+        <meshStandardMaterial color="#1e293b" metalness={0.8} roughness={0.35} />
       </mesh>
       <mesh position={[0, 4.0, 0]}>
-        <boxGeometry args={[totalWidth + 0.5, 0.3, 0.3]} />
-        <meshStandardMaterial color="#1e293b" metalness={0.9} roughness={0.3} />
+        <boxGeometry args={[totalWidth + 0.6, 0.35, 0.45]} />
+        <meshStandardMaterial color="#1e293b" metalness={0.8} roughness={0.35} />
+      </mesh>
+      {/* Solid Upper Transom Frame Wall sealing gap between top bars (Y=3.2) and ceiling (Y=3.85) */}
+      <mesh position={[0, 3.55, 0]}>
+        <boxGeometry args={[totalWidth - 0.1, 0.62, 0.22]} />
+        <meshStandardMaterial color="#334155" roughness={0.7} />
       </mesh>
 
-      {/* Header Sign (EXIT / PINTU TANGGA) */}
-      <mesh position={[0, 3.65, 0.04]}>
-        <boxGeometry args={[isExitGate ? 4.8 : 3.2, 0.5, 0.06]} />
-        <meshStandardMaterial color={isExitGate ? '#15803d' : '#0f172a'} roughness={0.7} />
-      </mesh>
+      {/* Header Sign (GERBANG KELUAR / PINTU TANGGA) */}
+      <group position={[0, 3.58, 0.14]}>
+        <mesh>
+          <boxGeometry args={[isExitGate ? 5.2 : 3.6, 0.54, 0.06]} />
+          <meshStandardMaterial color={isExitGate ? '#15803d' : '#0f172a'} roughness={0.6} />
+        </mesh>
+        <Text
+          position={[0, 0, 0.04]}
+          fontSize={0.22}
+          color="#ffffff"
+          anchorX="center"
+          anchorY="middle"
+          textAlign="center"
+        >
+          {isExitGate ? 'GERBANG KELUAR SEKOLAH' : 'GERBANG PINTU TANGGA'}
+        </Text>
+      </group>
       {/* Illuminated Exit Lamp (Desktop PC only) */}
       {!isMobile && (
         <pointLight

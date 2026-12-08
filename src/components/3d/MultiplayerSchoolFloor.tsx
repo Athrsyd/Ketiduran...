@@ -17,6 +17,7 @@ import { getMasterKeySpawn } from '../../data/floor1Spawns';
 
 export const MultiplayerSchoolFloor: React.FC = () => {
   const currentFloor = useGameStore((s) => s.currentFloor);
+  const floorDeskQuestions = useGameStore((s) => s.floorDeskQuestions);
   const solvedQuestionIds = useGameStore((s) => s.solvedQuestionIds);
   const hasStairKey = useGameStore((s) => s.hasStairKey);
   const isGateUnlocked = useGameStore((s) => s.isGateUnlocked);
@@ -31,10 +32,13 @@ export const MultiplayerSchoolFloor: React.FC = () => {
   const teammates = useGameStore((s) => s.teammates);
   const myIsInGatheringZone = useGameStore((s) => s.myIsInGatheringZone);
 
-  // Questions on this floor
+  // Active 5 questions on this floor (reflects dynamic replacement on wrong answer)
   const floorQuestions = useMemo(() => {
-    return PAI_QUESTIONS.filter((q) => q.floor === currentFloor);
-  }, [currentFloor]);
+    const activeIds = floorDeskQuestions[currentFloor] || [];
+    return activeIds
+      .map((id) => PAI_QUESTIONS.find((q) => q.id === id))
+      .filter((q): q is NonNullable<typeof q> => Boolean(q));
+  }, [currentFloor, floorDeskQuestions]);
 
   const solvedCountOnFloor = floorQuestions.filter((q) =>
     solvedQuestionIds.includes(q.id)
@@ -64,31 +68,31 @@ export const MultiplayerSchoolFloor: React.FC = () => {
           {/* Main Central Corridor (X: -3.5 to +3.5, Z: +14 to -74, Length: 88m) */}
           <mesh position={[0, 0, -30]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
             <planeGeometry args={[7.0, 88]} />
-            <meshStandardMaterial color="#1e293b" roughness={0.6} />
+            <meshStandardMaterial color="#475569" roughness={0.55} />
           </mesh>
           <mesh position={[0, 3.8, -30]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[7.0, 88]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.9} />
+            <meshStandardMaterial color="#1e293b" roughness={0.85} />
           </mesh>
 
           {/* West Wing Corridor (Z: -19 to -13, X: -3.5 to -36, Width: 6m, Length: 32.5m) */}
           <mesh position={[-19.75, 0, -16]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
             <planeGeometry args={[32.5, 6.0]} />
-            <meshStandardMaterial color="#1e293b" roughness={0.6} />
+            <meshStandardMaterial color="#475569" roughness={0.55} />
           </mesh>
           <mesh position={[-19.75, 3.8, -16]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[32.5, 6.0]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.9} />
+            <meshStandardMaterial color="#1e293b" roughness={0.85} />
           </mesh>
 
           {/* East Wing Corridor (Z: -49 to -43, X: +3.5 to +36, Width: 6m, Length: 32.5m) */}
           <mesh position={[19.75, 0, -46]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
             <planeGeometry args={[32.5, 6.0]} />
-            <meshStandardMaterial color="#1e293b" roughness={0.6} />
+            <meshStandardMaterial color="#475569" roughness={0.55} />
           </mesh>
           <mesh position={[19.75, 3.8, -46]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[32.5, 6.0]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.9} />
+            <meshStandardMaterial color="#1e293b" roughness={0.85} />
           </mesh>
 
           {/* Corridor Fluorescent Ceiling Lights (Zero GC Unlit) */}
@@ -248,7 +252,10 @@ export const MultiplayerSchoolFloor: React.FC = () => {
             position={[-28, 0, -7]}
             rotation={[0, Math.PI / 2, 0]}
             isLeftSide={true}
+            roomType="network_lab"
             hasExamDesk={true}
+            examSpotSide="left"
+            isExamSolved={floorQuestions[0] ? solvedQuestionIds.includes(floorQuestions[0].id) : false}
             examDeskElement={
               floorQuestions[0] ? (
                 <QuestionDesk
@@ -267,7 +274,10 @@ export const MultiplayerSchoolFloor: React.FC = () => {
             position={[-28, 0, -25]}
             rotation={[0, -Math.PI / 2, 0]}
             isLeftSide={true}
+            roomType="server_lab"
             hasExamDesk={true}
+            examSpotSide="right"
+            isExamSolved={floorQuestions[1] ? solvedQuestionIds.includes(floorQuestions[1].id) : false}
             examDeskElement={
               floorQuestions[1] ? (
                 <QuestionDesk
@@ -286,7 +296,10 @@ export const MultiplayerSchoolFloor: React.FC = () => {
             position={[28, 0, -37]}
             rotation={[0, Math.PI / 2, 0]}
             isLeftSide={true}
+            roomType="multimedia_lab"
             hasExamDesk={true}
+            examSpotSide="left"
+            isExamSolved={floorQuestions[2] ? solvedQuestionIds.includes(floorQuestions[2].id) : false}
             examDeskElement={
               floorQuestions[2] ? (
                 <QuestionDesk
@@ -305,7 +318,10 @@ export const MultiplayerSchoolFloor: React.FC = () => {
             position={[28, 0, -55]}
             rotation={[0, -Math.PI / 2, 0]}
             isLeftSide={true}
+            roomType="design_lab"
             hasExamDesk={true}
+            examSpotSide="right"
+            isExamSolved={floorQuestions[3] ? solvedQuestionIds.includes(floorQuestions[3].id) : false}
             examDeskElement={
               floorQuestions[3] ? (
                 <QuestionDesk
@@ -323,7 +339,10 @@ export const MultiplayerSchoolFloor: React.FC = () => {
             roomName="Ruang PAI & Karakter (Utara)"
             position={[-9.5, 0, 6]}
             isLeftSide={true}
+            roomType="pai_room"
             hasExamDesk={true}
+            examSpotSide="left"
+            isExamSolved={floorQuestions[4] ? solvedQuestionIds.includes(floorQuestions[4].id) : false}
             examDeskElement={
               floorQuestions[4] ? (
                 <QuestionDesk
@@ -361,74 +380,167 @@ export const MultiplayerSchoolFloor: React.FC = () => {
           {/* North Connector Corridor (Z: +14 to 0, X: -19 to +19) */}
           <mesh position={[0, 0, 7]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
             <planeGeometry args={[38, 14]} />
-            <meshStandardMaterial color="#1e293b" roughness={0.6} />
+            <meshStandardMaterial color="#475569" roughness={0.55} />
           </mesh>
           <mesh position={[0, 3.8, 7]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[38, 14]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.9} />
+            <meshStandardMaterial color="#1e293b" roughness={0.85} />
           </mesh>
 
           {/* West Branch Corridor (X: -16, Z: 0 to -60, Width: 6m, Length: 60m) */}
           <mesh position={[-16, 0, -30]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
             <planeGeometry args={[6.0, 60]} />
-            <meshStandardMaterial color="#1e293b" roughness={0.6} />
+            <meshStandardMaterial color="#475569" roughness={0.55} />
           </mesh>
           <mesh position={[-16, 3.8, -30]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[6.0, 60]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.9} />
+            <meshStandardMaterial color="#1e293b" roughness={0.85} />
           </mesh>
 
           {/* East Branch Corridor (X: +16, Z: 0 to -60, Width: 6m, Length: 60m) */}
           <mesh position={[16, 0, -30]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
             <planeGeometry args={[6.0, 60]} />
-            <meshStandardMaterial color="#1e293b" roughness={0.6} />
+            <meshStandardMaterial color="#475569" roughness={0.55} />
           </mesh>
           <mesh position={[16, 3.8, -30]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[6.0, 60]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.9} />
+            <meshStandardMaterial color="#1e293b" roughness={0.85} />
           </mesh>
 
           {/* Central Connecting Skywalk Bridge (Z: -30, X: -13 to +13, Width: 5m) */}
-          <mesh position={[0, 0.05, -30]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-            <planeGeometry args={[26, 5.0]} />
-            <meshStandardMaterial color="#334155" roughness={0.4} />
-          </mesh>
+          <group position={[0, 0, -30]}>
+            {/* Bridge Main Deck (Slate-Grey Stone with Warm Amber Walk Borders) */}
+            <mesh position={[0, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+              <planeGeometry args={[26, 5.0]} />
+              <meshStandardMaterial color="#64748b" roughness={0.45} />
+            </mesh>
+            <mesh position={[0, 0.05, 2.2]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[26, 0.25]} />
+              <meshStandardMaterial color="#d97706" roughness={0.6} />
+            </mesh>
+            <mesh position={[0, 0.05, -2.2]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[26, 0.25]} />
+              <meshStandardMaterial color="#d97706" roughness={0.6} />
+            </mesh>
+
+            {/* Central Skywalk Pergola Pavilion Framing the Exam Desk (Clean Open Center!) */}
+            <mesh position={[0, 0.055, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[4.6, 4.2]} />
+              <meshStandardMaterial color="#0f766e" roughness={0.7} />
+            </mesh>
+            {/* 4 Corner Pavilion Pillars along bridge edges (never blocking walk path) */}
+            {[-2.1, 2.1].map((px) =>
+              [-2.1, 2.1].map((pz) => (
+                <mesh key={`pav_pil_${px}_${pz}`} position={[px, 1.85, pz]}>
+                  <boxGeometry args={[0.24, 3.7, 0.24]} />
+                  <meshStandardMaterial color="#78350f" roughness={0.6} />
+                </mesh>
+              ))
+            )}
+            {/* Pergola Canopy Roof Beams & Center Bridge Lantern */}
+            <mesh position={[0, 3.75, 0]}>
+              <boxGeometry args={[4.8, 0.16, 4.6]} />
+              <meshStandardMaterial color="#1e293b" roughness={0.6} />
+            </mesh>
+            <mesh position={[0, 3.55, 0]}>
+              <boxGeometry args={[1.6, 0.1, 0.45]} />
+              <meshBasicMaterial color="#fef08a" />
+            </mesh>
+            <pointLight position={[0, 3.3, 0]} color="#fef08a" intensity={1.9} distance={18} />
+          </group>
 
           {/* South Connector Corridor (Z: -60 to -74, X: -19 to +19) */}
           <mesh position={[0, 0, -67]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
             <planeGeometry args={[38, 14]} />
-            <meshStandardMaterial color="#1e293b" roughness={0.6} />
+            <meshStandardMaterial color="#475569" roughness={0.55} />
           </mesh>
           <mesh position={[0, 3.8, -67]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[38, 14]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.9} />
+            <meshStandardMaterial color="#1e293b" roughness={0.85} />
           </mesh>
 
-          {/* Central Open Atrium Garden Void (X: -13 to +13, Z: -2.5 to -57.5) */}
+          {/* Central Open Atrium Garden Void (X: -13 to +13, Z: 0 to -60) */}
           <group position={[0, 0, -30]}>
-            {/* Gravel / Garden Floor */}
-            <mesh rotation={[-Math.PI / 2, 0, 0]}>
-              <planeGeometry args={[26, 55]} />
-              <meshStandardMaterial color="#020617" roughness={0.9} />
+            {/* Lush Courtyard Turf Ground */}
+            <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[26, 60]} />
+              <meshStandardMaterial color="#14532d" roughness={0.9} />
             </mesh>
-            {/* Atrium Fountain / Center Monument */}
-            <mesh position={[0, 0.4, 0]}>
-              <cylinderGeometry args={[2.5, 3.0, 0.8, 16]} />
-              <meshStandardMaterial color="#38bdf8" roughness={0.2} metalness={0.6} />
-            </mesh>
-            {/* Soft Atrium Sky Light */}
-            <pointLight position={[0, 6.0, 0]} color="#38bdf8" intensity={1.8} distance={35} />
+
+            {/* Twin Decorative Atrium Water Fountains (North & South Courtyards — Clear of Skywalk Bridge!) */}
+            {[-15, 15].map((fz, fi) => (
+              <group key={`atrium_fountain_${fi}`} position={[0, 0, fz]}>
+                <mesh position={[0, 0.25, 0]}>
+                  <cylinderGeometry args={[3.4, 3.8, 0.5, 20]} />
+                  <meshStandardMaterial color="#cbd5e1" roughness={0.4} />
+                </mesh>
+                <mesh position={[0, 0.48, 0]}>
+                  <cylinderGeometry args={[3.0, 3.0, 0.12, 20]} />
+                  <meshStandardMaterial color="#0284c7" roughness={0.15} metalness={0.7} />
+                </mesh>
+                <mesh position={[0, 1.0, 0]}>
+                  <cylinderGeometry args={[0.35, 0.45, 1.1, 12]} />
+                  <meshStandardMaterial color="#e2e8f0" roughness={0.4} />
+                </mesh>
+                <pointLight position={[0, 2.2, 0]} color="#38bdf8" intensity={1.4} distance={20} />
+              </group>
+            ))}
+
+            {/* Small Decorative Courtyard Trees in 4 Garden Corners */}
+            {[
+              [-8.5, -18],
+              [8.5, -18],
+              [-8.5, 18],
+              [8.5, 18],
+            ].map(([tx, tz], ti) => (
+              <group key={`atr_tree_${ti}`} position={[tx, 0, tz]}>
+                <mesh position={[0, 1.1, 0]}>
+                  <cylinderGeometry args={[0.18, 0.24, 2.2, 8]} />
+                  <meshStandardMaterial color="#78350f" />
+                </mesh>
+                <mesh position={[0, 2.8, 0]}>
+                  <coneGeometry args={[1.4, 2.8, 8]} />
+                  <meshStandardMaterial color="#15803d" />
+                </mesh>
+              </group>
+            ))}
           </group>
 
-          {/* Fluorescent Lights across U-loop */}
+          {/* Fluorescent Lights & Soft Downlights across U-loop & Connectors */}
           {[-16, 16].map((x) =>
-            [5, -15, -30, -45, -65].map((z, i) => (
+            [5, -15, -30, -45, -65].map((z) => (
               <mesh key={`l3_light_${x}_${z}`} position={[x, 3.75, z]}>
                 <boxGeometry args={[1.8, 0.08, 0.35]} />
                 <meshBasicMaterial color="#e0f2fe" />
               </mesh>
             ))
           )}
+          {[
+            [0, 3.75, 7],
+            [-9, 3.75, -66],
+            [0, 3.75, -66],
+            [9, 3.75, -66],
+          ].map(([lx, ly, lz], i) => (
+            <mesh key={`l3_conn_light_${i}`} position={[lx, ly, lz]}>
+              <boxGeometry args={[2.2, 0.08, 0.4]} />
+              <meshBasicMaterial color="#e0f2fe" />
+            </mesh>
+          ))}
+          {[
+            [0, 3.5, 7],
+            [-16, 3.5, -30],
+            [16, 3.5, -30],
+            [0, 3.5, -65],
+          ].map(([lx, ly, lz], i) => (
+            <pointLight
+              key={`l3_soft_${i}`}
+              position={[lx, ly, lz]}
+              color="#bae6fd"
+              intensity={1.3}
+              distance={26}
+              decay={2}
+            />
+          ))}
 
           {/* ========================================================
               LANTAI 3 SOLID CORRIDOR & ATRIUM WALLS
@@ -502,15 +614,33 @@ export const MultiplayerSchoolFloor: React.FC = () => {
             <meshStandardMaterial color="#f8fafc" />
           </mesh>
 
-          {/* Central Skywalk Bridge Railings (Z: -27.5 and -32.5, X: -13 to 13) */}
-          <mesh position={[0, 1.1, -27.5]}>
-            <boxGeometry args={[26, 2.2, 0.2]} />
-            <meshStandardMaterial color="#0284c7" metalness={0.7} roughness={0.3} />
-          </mesh>
-          <mesh position={[0, 1.1, -32.5]}>
-            <boxGeometry args={[26, 2.2, 0.2]} />
-            <meshStandardMaterial color="#0284c7" metalness={0.7} roughness={0.3} />
-          </mesh>
+          {/* Central Skywalk Open Glass & Steel Balustrade Railings (Z: -27.5 and -32.5, X: -13 to 13) */}
+          {[-27.5, -32.5].map((rz, ri) => (
+            <group key={`sky_rail_${ri}`} position={[0, 0, rz]}>
+              {/* Bottom Concrete Curb */}
+              <mesh position={[0, 0.12, 0]}>
+                <boxGeometry args={[26, 0.24, 0.22]} />
+                <meshStandardMaterial color="#334155" roughness={0.6} />
+              </mesh>
+              {/* Translucent Tinted Sky-Blue Safety Glass Panel */}
+              <mesh position={[0, 0.68, 0]}>
+                <boxGeometry args={[25.8, 0.86, 0.05]} />
+                <meshStandardMaterial color="#38bdf8" transparent opacity={0.24} roughness={0.15} metalness={0.3} />
+              </mesh>
+              {/* Sleek Metallic Top Handrail */}
+              <mesh position={[0, 1.14, 0]}>
+                <boxGeometry args={[26, 0.08, 0.16]} />
+                <meshStandardMaterial color="#cbd5e1" metalness={0.85} roughness={0.25} />
+              </mesh>
+              {/* Stanchion Support Posts */}
+              {[-12, -8, -4, 0, 4, 8, 12].map((px) => (
+                <mesh key={`rail_post_${ri}_${px}`} position={[px, 0.62, 0]}>
+                  <boxGeometry args={[0.12, 1.08, 0.18]} />
+                  <meshStandardMaterial color="#0284c7" metalness={0.75} roughness={0.3} />
+                </mesh>
+              ))}
+            </group>
+          ))}
 
           {/* South Connector Corridor Walls */}
           {/* South Wall facing Garden Atrium (Z = -60, X: -13 to 13) */}
@@ -527,6 +657,36 @@ export const MultiplayerSchoolFloor: React.FC = () => {
             <boxGeometry args={[0.3, 3.8, 14]} />
             <meshStandardMaterial color="#f8fafc" />
           </mesh>
+          {/* Partition Walls at Z = -70 connecting flush into Left & Right edges of StairGate (X: -19..-3.5 & +3.5..+19) */}
+          <group position={[-11.25, 0, -70]}>
+            <mesh position={[0, 1.9, 0]}>
+              <boxGeometry args={[15.5, 3.8, 0.35]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.8} />
+            </mesh>
+            <mesh position={[0, 0.65, 0.02]}>
+              <boxGeometry args={[15.5, 1.3, 0.37]} />
+              <meshStandardMaterial color="#15803d" roughness={0.7} />
+            </mesh>
+          </group>
+          <group position={[11.25, 0, -70]}>
+            <mesh position={[0, 1.9, 0]}>
+              <boxGeometry args={[15.5, 3.8, 0.35]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.8} />
+            </mesh>
+            <mesh position={[0, 0.65, 0.02]}>
+              <boxGeometry args={[15.5, 1.3, 0.37]} />
+              <meshStandardMaterial color="#15803d" roughness={0.7} />
+            </mesh>
+          </group>
+          {/* Stairwell Side Alcove Walls behind Gate (Z: -70 to -74 at X = +/-3.5) */}
+          <mesh position={[-3.5, 1.9, -72]}>
+            <boxGeometry args={[0.3, 3.8, 4.0]} />
+            <meshStandardMaterial color="#1e293b" />
+          </mesh>
+          <mesh position={[3.5, 1.9, -72]}>
+            <boxGeometry args={[0.3, 3.8, 4.0]} />
+            <meshStandardMaterial color="#1e293b" />
+          </mesh>
           {/* South End Wall (Z = -74, X: -19 to 19) */}
           <mesh position={[0, 1.9, -74]}>
             <boxGeometry args={[38, 3.8, 0.3]} />
@@ -540,6 +700,7 @@ export const MultiplayerSchoolFloor: React.FC = () => {
             position={[-25, 0, -12]}
             isLeftSide={true}
             hasExamDesk={true}
+            isExamSolved={floorQuestions[0] ? solvedQuestionIds.includes(floorQuestions[0].id) : false}
             examDeskElement={
               floorQuestions[0] ? (
                 <QuestionDesk
@@ -558,6 +719,7 @@ export const MultiplayerSchoolFloor: React.FC = () => {
             position={[-25, 0, -48]}
             isLeftSide={true}
             hasExamDesk={true}
+            isExamSolved={floorQuestions[1] ? solvedQuestionIds.includes(floorQuestions[1].id) : false}
             examDeskElement={
               floorQuestions[1] ? (
                 <QuestionDesk
@@ -576,6 +738,7 @@ export const MultiplayerSchoolFloor: React.FC = () => {
             position={[25, 0, -12]}
             isLeftSide={false}
             hasExamDesk={true}
+            isExamSolved={floorQuestions[2] ? solvedQuestionIds.includes(floorQuestions[2].id) : false}
             examDeskElement={
               floorQuestions[2] ? (
                 <QuestionDesk
@@ -594,6 +757,7 @@ export const MultiplayerSchoolFloor: React.FC = () => {
             position={[25, 0, -48]}
             isLeftSide={false}
             hasExamDesk={true}
+            isExamSolved={floorQuestions[3] ? solvedQuestionIds.includes(floorQuestions[3].id) : false}
             examDeskElement={
               floorQuestions[3] ? (
                 <QuestionDesk
@@ -641,74 +805,92 @@ export const MultiplayerSchoolFloor: React.FC = () => {
           {/* Segment 1: North Center (Z: +14 to 0, X: -3.5 to +3.5) */}
           <mesh position={[0, 0, 7]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
             <planeGeometry args={[7.0, 14]} />
-            <meshStandardMaterial color="#1e293b" roughness={0.6} />
+            <meshStandardMaterial color="#475569" roughness={0.55} />
           </mesh>
 
           {/* Turn 1: West Cross Hallway (Z: -3.5 to +3.5, X: -22 to +3.5) */}
           <mesh position={[-9.25, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
             <planeGeometry args={[25.5, 7.0]} />
-            <meshStandardMaterial color="#1e293b" roughness={0.6} />
+            <meshStandardMaterial color="#475569" roughness={0.55} />
           </mesh>
 
           {/* Segment 2: West South Hallway (X: -22 to -15, Z: 0 to -30) */}
           <mesh position={[-18.5, 0, -15]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
             <planeGeometry args={[7.0, 30]} />
-            <meshStandardMaterial color="#1e293b" roughness={0.6} />
+            <meshStandardMaterial color="#475569" roughness={0.55} />
           </mesh>
 
           {/* Turn 2: Central Transverse Bridge (Z: -33.5 to -26.5, X: -22 to +22) */}
           <mesh position={[0, 0, -30]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
             <planeGeometry args={[44, 7.0]} />
-            <meshStandardMaterial color="#1e293b" roughness={0.6} />
+            <meshStandardMaterial color="#64748b" roughness={0.5} />
           </mesh>
 
           {/* Segment 3: East South Hallway (X: +15 to +22, Z: -30 to -60) */}
           <mesh position={[18.5, 0, -45]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
             <planeGeometry args={[7.0, 30]} />
-            <meshStandardMaterial color="#1e293b" roughness={0.6} />
+            <meshStandardMaterial color="#475569" roughness={0.55} />
           </mesh>
 
           {/* Turn 3: Return to Center (Z: -63.5 to -56.5, X: -3.5 to +22) */}
           <mesh position={[9.25, 0, -60]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
             <planeGeometry args={[25.5, 7.0]} />
-            <meshStandardMaterial color="#1e293b" roughness={0.6} />
+            <meshStandardMaterial color="#475569" roughness={0.55} />
           </mesh>
 
           {/* Segment 4: South Gate Hallway (X: -3.5 to +3.5, Z: -60 to -74) */}
           <mesh position={[0, 0, -67]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
             <planeGeometry args={[7.0, 14]} />
-            <meshStandardMaterial color="#1e293b" roughness={0.6} />
+            <meshStandardMaterial color="#475569" roughness={0.55} />
           </mesh>
 
           {/* Ceilings for every corridor segment in Floor 2 */}
           <mesh position={[0, 3.8, 7]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[7.0, 14]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.9} />
+            <meshStandardMaterial color="#1e293b" roughness={0.85} />
           </mesh>
           <mesh position={[-9.25, 3.8, 0]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[25.5, 7.0]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.9} />
+            <meshStandardMaterial color="#1e293b" roughness={0.85} />
           </mesh>
           <mesh position={[-18.5, 3.8, -15]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[7.0, 30]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.9} />
+            <meshStandardMaterial color="#1e293b" roughness={0.85} />
           </mesh>
           <mesh position={[0, 3.8, -30]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[44, 7.0]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.9} />
+            <meshStandardMaterial color="#1e293b" roughness={0.85} />
           </mesh>
           <mesh position={[18.5, 3.8, -45]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[7.0, 30]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.9} />
+            <meshStandardMaterial color="#1e293b" roughness={0.85} />
           </mesh>
           <mesh position={[9.25, 3.8, -60]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[25.5, 7.0]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.9} />
+            <meshStandardMaterial color="#1e293b" roughness={0.85} />
           </mesh>
           <mesh position={[0, 3.8, -67]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[7.0, 14]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.9} />
+            <meshStandardMaterial color="#1e293b" roughness={0.85} />
           </mesh>
+
+          {/* Soft Corridor Downlights for Floor 2 Maze */}
+          {[
+            [0, 3.5, 6],
+            [-18.5, 3.5, -15],
+            [0, 3.5, -30],
+            [18.5, 3.5, -45],
+            [0, 3.5, -66],
+          ].map(([lx, ly, lz], i) => (
+            <pointLight
+              key={`l2_soft_${i}`}
+              position={[lx, ly, lz]}
+              color="#bae6fd"
+              intensity={1.3}
+              distance={26}
+              decay={2}
+            />
+          ))}
 
           {/* Corridor Fluorescent Ceiling Lights */}
           {[
@@ -842,7 +1024,10 @@ export const MultiplayerSchoolFloor: React.FC = () => {
             roomName="Perpustakaan SMK (Sayap Barat)"
             position={[-28, 0, -10]}
             isLeftSide={true}
+            roomType="library"
             hasExamDesk={true}
+            examSpotSide="left"
+            isExamSolved={floorQuestions[0] ? solvedQuestionIds.includes(floorQuestions[0].id) : false}
             examDeskElement={
               floorQuestions[0] ? (
                 <QuestionDesk
@@ -860,7 +1045,10 @@ export const MultiplayerSchoolFloor: React.FC = () => {
             roomName="Ruang Audio Visual (Sudut Barat)"
             position={[-28, 0, -25]}
             isLeftSide={true}
+            roomType="audiovisual"
             hasExamDesk={true}
+            examSpotSide="left"
+            isExamSolved={floorQuestions[1] ? solvedQuestionIds.includes(floorQuestions[1].id) : false}
             examDeskElement={
               floorQuestions[1] ? (
                 <QuestionDesk
@@ -888,7 +1076,10 @@ export const MultiplayerSchoolFloor: React.FC = () => {
             roomName="Ruang BK (Bimbingan Konseling)"
             position={[28, 0, -38]}
             isLeftSide={false}
+            roomType="counseling"
             hasExamDesk={true}
+            examSpotSide="right"
+            isExamSolved={floorQuestions[3] ? solvedQuestionIds.includes(floorQuestions[3].id) : false}
             examDeskElement={
               floorQuestions[3] ? (
                 <QuestionDesk
@@ -906,7 +1097,10 @@ export const MultiplayerSchoolFloor: React.FC = () => {
             roomName="Sekretariat OSIS & MPK"
             position={[28, 0, -52]}
             isLeftSide={false}
+            roomType="osis"
             hasExamDesk={true}
+            examSpotSide="right"
+            isExamSolved={floorQuestions[4] ? solvedQuestionIds.includes(floorQuestions[4].id) : false}
             examDeskElement={
               floorQuestions[4] ? (
                 <QuestionDesk
@@ -944,11 +1138,23 @@ export const MultiplayerSchoolFloor: React.FC = () => {
           {/* Ground Floor Entrance Hallway (X: -3.5 to +3.5, Z: +14 to -16) */}
           <mesh position={[0, 0, -1]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
             <planeGeometry args={[7.0, 30]} />
-            <meshStandardMaterial color="#334155" roughness={0.5} />
+            <meshStandardMaterial color="#475569" roughness={0.5} />
           </mesh>
           <mesh position={[0, 3.8, -1]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[7.0, 30]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.9} />
+            <meshStandardMaterial color="#1e293b" roughness={0.85} />
+          </mesh>
+          <mesh position={[0, 1.9, 14]}>
+            <boxGeometry args={[7.0, 3.8, 0.3]} />
+            <meshStandardMaterial color="#1e293b" />
+          </mesh>
+          <mesh position={[-3.5, 1.9, -1]}>
+            <boxGeometry args={[0.3, 3.8, 30]} />
+            <meshStandardMaterial color="#475569" />
+          </mesh>
+          <mesh position={[3.5, 1.9, -1]}>
+            <boxGeometry args={[0.3, 3.8, 30]} />
+            <meshStandardMaterial color="#475569" />
           </mesh>
 
           {/* Grand School Yard Ground (140m x 140m, Z: -16 to -156, X: -70 to +70) */}
@@ -958,13 +1164,13 @@ export const MultiplayerSchoolFloor: React.FC = () => {
           </mesh>
 
           {/* Perimeter Boundary Walls (Height 4.5m) */}
-          {/* North Facade Wall (Z = -16, with center exit opening) */}
-          <mesh position={[-38.5, 2.25, -16]}>
-            <boxGeometry args={[63, 4.5, 0.4]} />
+          {/* North Facade Wall (Z = -16, exact flush to Entrance Hallway at X = +/-3.5) */}
+          <mesh position={[-36.75, 2.25, -16]}>
+            <boxGeometry args={[66.5, 4.5, 0.4]} />
             <meshStandardMaterial color="#1e293b" />
           </mesh>
-          <mesh position={[38.5, 2.25, -16]}>
-            <boxGeometry args={[63, 4.5, 0.4]} />
+          <mesh position={[36.75, 2.25, -16]}>
+            <boxGeometry args={[66.5, 4.5, 0.4]} />
             <meshStandardMaterial color="#1e293b" />
           </mesh>
           {/* West Outer Perimeter (X = -70, Z: -16 to -156) */}
@@ -977,13 +1183,22 @@ export const MultiplayerSchoolFloor: React.FC = () => {
             <boxGeometry args={[0.5, 4.5, 140]} />
             <meshStandardMaterial color="#1e293b" />
           </mesh>
-          {/* South Outer Perimeter (Z = -156, left and right of Grand Gate) */}
-          <mesh position={[-38.5, 2.25, -156]}>
-            <boxGeometry args={[63, 4.5, 0.5]} />
+          {/* South Outer Perimeter (Z = -156, exact flush to Gate Alcove Walls at X = +/-4.5) */}
+          <mesh position={[-37.25, 2.25, -156]}>
+            <boxGeometry args={[65.5, 4.5, 0.5]} />
             <meshStandardMaterial color="#1e293b" />
           </mesh>
-          <mesh position={[38.5, 2.25, -156]}>
-            <boxGeometry args={[63, 4.5, 0.5]} />
+          <mesh position={[37.25, 2.25, -156]}>
+            <boxGeometry args={[65.5, 4.5, 0.5]} />
+            <meshStandardMaterial color="#1e293b" />
+          </mesh>
+          {/* Grand Exit Gate Side Alcove Walls connecting Gate (Z=-148) flush into South Wall (Z=-156) */}
+          <mesh position={[-4.5, 2.25, -152]}>
+            <boxGeometry args={[0.45, 4.5, 8.2]} />
+            <meshStandardMaterial color="#1e293b" />
+          </mesh>
+          <mesh position={[4.5, 2.25, -152]}>
+            <boxGeometry args={[0.45, 4.5, 8.2]} />
             <meshStandardMaterial color="#1e293b" />
           </mesh>
 

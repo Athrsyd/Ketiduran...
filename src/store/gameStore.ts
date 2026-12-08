@@ -6,8 +6,17 @@
 import { create } from 'zustand';
 import { GameStatus, PlayerData, Question, RobotState } from '../types/game';
 import { PAI_QUESTIONS } from '../data/questions';
-import { getFloorSpawnPosition } from '../utils/gameLogic';
-import { sound } from '../services/soundEngine';
+import {
+  getFloorSpawnPosition,
+  createInitialFloorDeskQuestions,
+  pickReplacementQuestionId,
+} from '../utils/gameLogic';
+import {
+  sound,
+  DEFAULT_BRIGHTNESS,
+  MIN_BRIGHTNESS,
+  MAX_BRIGHTNESS,
+} from '../services/soundEngine';
 import { isMobileDevice } from '../utils/fullscreen';
 import { MASTER_KEY_SPAWNS } from '../data/floor1Spawns';
 
@@ -34,6 +43,8 @@ export interface GameState {
   myYaw: number;
   myIsInGatheringZone: boolean;
   teammates: Record<string, PlayerData>;
+  floorDeskQuestions: Record<number, string[]>;
+  failedQuestionIds: string[];
   solvedQuestionIds: string[];
   activeQuestion: Question | null;
   hasStairKey: boolean;
@@ -57,8 +68,13 @@ export interface GameState {
   virtualJoystick: { x: number; y: number; active: boolean };
   touchLookDelta: { x: number; y: number };
 
-  // Graphics Quality (Mobile performance vs High PC)
+  // Graphics Quality (Mobile performance vs High PC) & Adjustable Brightness / Audio
   graphicsQuality: 'high' | 'mobile';
+  brightness: number;
+  musicVolume: number;
+  sfxVolume: number;
+  isSettingsOpen: boolean;
+  activeSettingsTab: 'all' | 'brightness' | 'audio';
 
   // Map Transition Popup State
   mapTransitionPopup: MapTransitionPopupData | null;
@@ -67,6 +83,7 @@ export interface GameState {
   isMapViewer: boolean;
   viewerCameraMode: 'walk' | 'fly' | 'overview';
   viewerNoclip: boolean;
+  testRobotInViewer: boolean;
   teleportTarget: [number, number, number] | null;
   demoTeammatesActive: boolean;
   toggleDemoTeammates: () => void;
@@ -93,12 +110,18 @@ export interface GameState {
   finishCutscene: () => void;
   playCutsceneStandalone: () => void;
   toggleGraphicsQuality: () => void;
+  setBrightness: (value: number) => void;
+  setMusicVolume: (value: number) => void;
+  setSfxVolume: (value: number) => void;
+  openSettings: (tab?: 'all' | 'brightness' | 'audio') => void;
+  closeSettings: () => void;
   setMyPosition: (pos: [number, number, number], yaw: number, inZone: boolean) => void;
   updateTeammate: (data: PlayerData) => void;
   removeTeammate: (id: string) => void;
   openQuestion: (q: Question) => void;
   closeQuestion: () => void;
   solveQuestion: (id: string, broadcast?: boolean) => void;
+  replaceQuestionOnWrong: (wrongQuestionId: string, forcedNewId?: string) => Question | null;
   collectStairKey: (broadcast?: boolean) => void;
   unlockStairGate: (broadcast?: boolean) => void;
   collectMasterKey: (broadcast?: boolean) => void;
@@ -128,6 +151,7 @@ export interface GameState {
   setViewerFloor: (floor: number) => void;
   setViewerCameraMode: (mode: 'walk' | 'fly' | 'overview') => void;
   toggleViewerNoclip: () => void;
+  toggleTestRobotInViewer: () => void;
   teleportPlayer: (pos: [number, number, number], yaw?: number) => void;
 }
 
@@ -329,6 +353,8 @@ export const useGameStore = create<GameState>((set, get) => ({
   myYaw: 0,
   myIsInGatheringZone: false,
   teammates: {},
+  floorDeskQuestions: createInitialFloorDeskQuestions(PAI_QUESTIONS),
+  failedQuestionIds: [],
   solvedQuestionIds: [],
   activeQuestion: null,
   hasStairKey: false,
@@ -341,7 +367,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   topRightToast: null,
   robotState: {
     x: 0,
-    z: -36,
+    z: -32,
     rotation: 0,
     isChasing: false,
     targetPlayerId: null,
@@ -355,11 +381,17 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   // Default to 'mobile' (60 FPS optimized) if mobile device detected, else 'high'
   graphicsQuality: typeof window !== 'undefined' && isMobileDevice() ? 'mobile' : 'high',
+  brightness: DEFAULT_BRIGHTNESS,
+  musicVolume: sound.getMusicVolume(),
+  sfxVolume: sound.getSfxVolume(),
+  isSettingsOpen: false,
+  activeSettingsTab: 'all',
 
   mapTransitionPopup: null,
   isMapViewer: false,
   viewerCameraMode: 'walk',
   viewerNoclip: false,
+  testRobotInViewer: false,
   teleportTarget: null,
   demoTeammatesActive: false,
   isHintOpen: false,
@@ -412,8 +444,11 @@ export const useGameStore = create<GameState>((set, get) => ({
       status: 'cutscene',
       currentFloor: 4,
       myPosition: spawnPos,
+      teleportTarget: spawnPos,
       myYaw: 0,
       myIsInGatheringZone: false,
+      floorDeskQuestions: createInitialFloorDeskQuestions(PAI_QUESTIONS),
+      failedQuestionIds: [],
       solvedQuestionIds: [],
       activeQuestion: null,
       hasStairKey: false,
@@ -459,9 +494,12 @@ export const useGameStore = create<GameState>((set, get) => ({
       myColor: color,
       myGender: gender,
       myPosition: spawnPos,
+      teleportTarget: spawnPos,
       myYaw: 0,
       myIsInGatheringZone: false,
       teammates: {},
+      floorDeskQuestions: createInitialFloorDeskQuestions(PAI_QUESTIONS),
+      failedQuestionIds: [],
       solvedQuestionIds: [],
       activeQuestion: null,
       hasStairKey: false,
@@ -502,9 +540,12 @@ export const useGameStore = create<GameState>((set, get) => ({
       myColor: color,
       myGender: gender,
       myPosition: spawnPos,
+      teleportTarget: spawnPos,
       myYaw: 0,
       myIsInGatheringZone: false,
       teammates: {},
+      floorDeskQuestions: createInitialFloorDeskQuestions(PAI_QUESTIONS),
+      failedQuestionIds: [],
       solvedQuestionIds: [],
       activeQuestion: null,
       hasStairKey: false,
@@ -553,6 +594,37 @@ export const useGameStore = create<GameState>((set, get) => ({
     set((state) => ({
       graphicsQuality: state.graphicsQuality === 'mobile' ? 'high' : 'mobile',
     }));
+  },
+
+  setBrightness: (value: number) => {
+    const clamped = Math.max(MIN_BRIGHTNESS, Math.min(MAX_BRIGHTNESS, value));
+    set({ brightness: clamped });
+  },
+
+  setMusicVolume: (value: number) => {
+    const clamped = Math.max(0, Math.min(1, value));
+    sound.setMusicVolume(clamped);
+    set({ musicVolume: clamped, isMuted: clamped === 0 && get().sfxVolume === 0 });
+  },
+
+  setSfxVolume: (value: number) => {
+    const clamped = Math.max(0, Math.min(1, value));
+    sound.setSfxVolume(clamped);
+    set({ sfxVolume: clamped, isMuted: clamped === 0 && get().musicVolume === 0 });
+  },
+
+  openSettings: (tab = 'all') => {
+    sound.playInteract();
+    set((state) => {
+      if (state.isSettingsOpen && state.activeSettingsTab === tab) {
+        return { isSettingsOpen: false };
+      }
+      return { isSettingsOpen: true, activeSettingsTab: tab };
+    });
+  },
+
+  closeSettings: () => {
+    set({ isSettingsOpen: false });
   },
 
   setMyPosition: (pos, yaw, inZone) => {
@@ -624,6 +696,51 @@ export const useGameStore = create<GameState>((set, get) => ({
     });
   },
 
+  replaceQuestionOnWrong: (wrongQuestionId, forcedNewId) => {
+    const state = get();
+    const wrongQ = PAI_QUESTIONS.find((q) => q.id === wrongQuestionId);
+    if (!wrongQ) return null;
+
+    const floor = wrongQ.floor;
+    const currentDeskIds = state.floorDeskQuestions[floor] || [];
+    const deskIndex = currentDeskIds.indexOf(wrongQuestionId);
+    if (deskIndex === -1) return null;
+
+    const nextFailedIds = state.failedQuestionIds.includes(wrongQuestionId)
+      ? state.failedQuestionIds
+      : [...state.failedQuestionIds, wrongQuestionId];
+
+    const replacementId =
+      forcedNewId ||
+      pickReplacementQuestionId(
+        floor,
+        wrongQuestionId,
+        currentDeskIds,
+        state.solvedQuestionIds,
+        nextFailedIds,
+        PAI_QUESTIONS
+      );
+
+    if (!replacementId) return null;
+    const replacementQuestion = PAI_QUESTIONS.find((q) => q.id === replacementId) || null;
+    if (!replacementQuestion) return null;
+
+    const updatedFloorDesks = [...currentDeskIds];
+    updatedFloorDesks[deskIndex] = replacementId;
+
+    set((prev) => ({
+      floorDeskQuestions: {
+        ...prev.floorDeskQuestions,
+        [floor]: updatedFloorDesks,
+      },
+      failedQuestionIds: nextFailedIds,
+      activeQuestion:
+        prev.activeQuestion?.id === wrongQuestionId ? replacementQuestion : prev.activeQuestion,
+    }));
+
+    return replacementQuestion;
+  },
+
   collectStairKey: () => {
     sound.playKeyPickup();
     set({ hasStairKey: true });
@@ -650,6 +767,8 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (next < 1) return;
 
     sound.playGateUnlocked();
+    sound.playFloorTransition();
+    sound.stopRobotWalk();
     const spawnPos = getFloorSpawnPosition(next);
     const info = getFloorTransitionInfo(next);
     const nextSpawnIndex = next === 1 ? Math.floor(Math.random() * MASTER_KEY_SPAWNS.length) : get().masterKeySpawnIndex;
@@ -657,6 +776,8 @@ export const useGameStore = create<GameState>((set, get) => ({
     set({
       currentFloor: next,
       myPosition: spawnPos,
+      teleportTarget: spawnPos,
+      myYaw: 0,
       myIsInGatheringZone: false,
       hasStairKey: false,
       isGateUnlocked: false,
@@ -692,6 +813,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   },
 
   showTopRightToast: (message: string) => {
+    sound.playToastAlert();
     set({ topRightToast: { message, timestamp: Date.now() } });
   },
 
@@ -700,11 +822,12 @@ export const useGameStore = create<GameState>((set, get) => ({
   },
 
   stunLocalPlayer: () => {
+    sound.playJumpscare();
     set({ isStunned: true });
   },
 
   reviveLocalPlayer: () => {
-    sound.playKeyPickup();
+    sound.playRevive();
     set({ isStunned: false });
   },
 
@@ -722,7 +845,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   },
 
   reviveTeammate: (id: string) => {
-    sound.playKeyPickup();
+    sound.playRevive();
     set((state) => {
       const tm = state.teammates[id];
       if (!tm) return state;
@@ -761,8 +884,11 @@ export const useGameStore = create<GameState>((set, get) => ({
       status: 'playing',
       currentFloor: 4,
       myPosition: spawnPos,
+      teleportTarget: spawnPos,
       myYaw: 0,
       myIsInGatheringZone: false,
+      floorDeskQuestions: createInitialFloorDeskQuestions(PAI_QUESTIONS),
+      failedQuestionIds: [],
       solvedQuestionIds: [],
       activeQuestion: null,
       hasStairKey: false,
@@ -864,11 +990,13 @@ export const useGameStore = create<GameState>((set, get) => ({
         delete next['demo_budi'];
         delete next['demo_siti'];
         delete next['demo_rian'];
+        sound.stopAmbience();
         return {
           isMapViewer: false,
           status: 'lobby',
           viewerCameraMode: 'walk',
           viewerNoclip: false,
+          testRobotInViewer: false,
           demoTeammatesActive: false,
           teammates: next,
         };
@@ -929,6 +1057,10 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   toggleViewerNoclip: () => {
     set((state) => ({ viewerNoclip: !state.viewerNoclip }));
+  },
+
+  toggleTestRobotInViewer: () => {
+    set((state) => ({ testRobotInViewer: !state.testRobotInViewer }));
   },
 
   teleportPlayer: (pos, yaw) => {

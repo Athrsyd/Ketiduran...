@@ -5,14 +5,19 @@
 
 import React from 'react';
 import * as THREE from 'three';
+import { Text } from '@react-three/drei';
 import { useGameStore } from '../../store/gameStore';
+import { RoomInterior, RoomVariant } from './RoomInteriors';
 
 interface ClassroomRoomProps {
   roomName: string;
   position: [number, number, number];
   rotation?: [number, number, number];
   isLeftSide: boolean; // true = room is west of corridor (X < 0), false = east (X > 0)
+  roomType?: RoomVariant;
   hasExamDesk?: boolean;
+  isExamSolved?: boolean;
+  examSpotSide?: 'left' | 'right';
   examDeskElement?: React.ReactNode;
 }
 
@@ -21,7 +26,10 @@ export const ClassroomRoom = React.memo<ClassroomRoomProps>(({
   position,
   rotation,
   isLeftSide,
+  roomType = 'classroom',
   hasExamDesk = false,
+  isExamSolved = false,
+  examSpotSide = 'left',
   examDeskElement,
 }) => {
   const graphicsQuality = useGameStore((s) => s.graphicsQuality);
@@ -50,13 +58,13 @@ export const ClassroomRoom = React.memo<ClassroomRoomProps>(({
       {/* Ceramic Tile Floor */}
       <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[width, depth]} />
-        <meshStandardMaterial color="#cbd5e1" roughness={0.4} metalness={0.05} />
+        <meshStandardMaterial color="#e2e8f0" roughness={0.4} metalness={0.05} />
       </mesh>
 
       {/* Ceiling */}
       <mesh position={[0, wallH, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <planeGeometry args={[width, depth]} />
-        <meshStandardMaterial color="#1e293b" roughness={0.9} />
+        <meshStandardMaterial color="#334155" roughness={0.85} />
       </mesh>
 
       {/* Glowing Emissive Tube Fixtures (Optimized for 60fps on mobile) */}
@@ -71,7 +79,7 @@ export const ClassroomRoom = React.memo<ClassroomRoomProps>(({
 
       {/* Single Soft Accent Light only in rooms with exam desk on desktop */}
       {hasExamDesk && !isMobile && (
-        <pointLight position={[0, wallH - 0.4, 0]} color="#f1f5f9" intensity={0.9} distance={14} decay={2} />
+        <pointLight position={[0, wallH - 0.4, 0]} color="#f8fafc" intensity={1.35} distance={16} decay={1.8} />
       )}
 
       {/* ========================================================
@@ -197,140 +205,130 @@ export const ClassroomRoom = React.memo<ClassroomRoomProps>(({
           </mesh>
         </group>
 
-        {/* Classroom Sign Plaque over Doorway */}
-        <group position={[isLeftSide ? 0.18 : -0.18, 3.1, doorZ]}>
-          <mesh>
-            <boxGeometry args={[0.06, 0.48, 2.0]} />
-            <meshStandardMaterial color="#0284c7" emissive="#0284c7" emissiveIntensity={0.3} roughness={0.3} />
-          </mesh>
-        </group>
-      </group>
+        {/* Classroom Sign Plaque over Doorway (Sleek Framed High-Contrast Signage) */}
+        {(() => {
+          const borderHex = hasExamDesk
+            ? isExamSolved
+              ? '#22c55e'
+              : '#f59e0b'
+            : '#475569';
+          const statusBgHex = hasExamDesk
+            ? isExamSolved
+              ? '#14532d'
+              : '#78350f'
+            : '#1e293b';
+          const statusTextHex = hasExamDesk
+            ? isExamSolved
+              ? '#4ade80'
+              : '#fde047'
+            : '#94a3b8';
+          const titleFontSize =
+            roomName.length > 28 ? 0.115 : roomName.length > 22 ? 0.13 : 0.145;
 
-      {/* ========================================================
-          5. PAPAN TULIS HIJAU & GARUDA PANCASILA
-          ======================================================== */}
-      <group position={[0, 2.0, -halfD + 0.16]}>
-        <mesh>
-          <boxGeometry args={[6.6, 1.9, 0.06]} />
-          <meshStandardMaterial color="#78350f" roughness={0.7} />
-        </mesh>
-        <mesh position={[0, 0, 0.02]}>
-          <boxGeometry args={[6.4, 1.75, 0.04]} />
-          <meshStandardMaterial color="#14532d" roughness={0.9} />
-        </mesh>
-      </group>
+          return (
+            <group position={[isLeftSide ? 0.17 : -0.17, 3.24, doorZ]}>
+              {/* Outer Glowing Accent Frame */}
+              <mesh>
+                <boxGeometry args={[0.04, 0.66, 2.75]} />
+                <meshStandardMaterial
+                  color={borderHex}
+                  emissive={borderHex}
+                  emissiveIntensity={hasExamDesk ? (isExamSolved ? 0.5 : 0.75) : 0.2}
+                  roughness={0.35}
+                />
+              </mesh>
+              {/* Inner Deep Dark Charcoal Backing Plate */}
+              <mesh>
+                <boxGeometry args={[0.055, 0.56, 2.63]} />
+                <meshStandardMaterial color="#090d16" roughness={0.4} metalness={0.2} />
+              </mesh>
 
-      {/* Garuda Pancasila */}
-      <mesh position={[0, 3.25, -halfD + 0.14]} rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[0.32, 0.32, 0.04, 12]} />
-        <meshStandardMaterial color="#d97706" metalness={0.8} roughness={0.3} />
-      </mesh>
-
-      {/* ========================================================
-          6. MEJA GURU (TEACHER'S DESK)
-          ======================================================== */}
-      <group position={[isLeftSide ? 3.6 : -3.6, 0, -halfD + 1.8]}>
-        <mesh position={[0, 0.75, 0]}>
-          <boxGeometry args={[1.9, 0.08, 0.95]} />
-          <meshStandardMaterial color="#78350f" roughness={0.6} />
-        </mesh>
-        <mesh position={[0.5, 0.36, 0]}>
-          <boxGeometry args={[0.7, 0.68, 0.85]} />
-          <meshStandardMaterial color="#92400e" roughness={0.7} />
-        </mesh>
-        <mesh position={[-0.75, 0.36, 0]}>
-          <boxGeometry args={[0.1, 0.68, 0.85]} />
-          <meshStandardMaterial color="#78350f" roughness={0.7} />
-        </mesh>
-        {/* Teacher Chair */}
-        <mesh position={[0, 0.45, -0.65]}>
-          <boxGeometry args={[0.6, 0.08, 0.5]} />
-          <meshStandardMaterial color="#78350f" />
-        </mesh>
-        <mesh position={[0, 0.85, -0.88]}>
-          <boxGeometry args={[0.56, 0.7, 0.08]} />
-          <meshStandardMaterial color="#78350f" />
-        </mesh>
-      </group>
-
-      {/* ========================================================
-          7. HIGH-PERFORMANCE LOW-POLY STUDENT DESKS & CHAIRS
-          (Rendered only in rooms with exam desk on mobile)
-          ======================================================== */}
-      {(!isMobile || hasExamDesk) &&
-        (isMobile ? [-2.4, 2.4] : [-2.4, 2.4]).map((colX, colIdx) =>
-          (isMobile ? [1.8] : [-0.5, 1.8, 4.0]).map((rowZ, rowIdx) => {
-            const isExamSpot = hasExamDesk && colIdx === 0 && (isMobile ? true : rowIdx === 1);
-            if (isExamSpot) return null;
-
-            return (
-              <group key={`s_desk_${colIdx}_${rowIdx}`} position={[colX, 0, rowZ]}>
-                {/* Desk Tabletop & Drawer */}
-                <mesh position={[0, 0.68, 0]}>
-                  <boxGeometry args={[1.4, 0.16, 0.65]} />
-                  <meshStandardMaterial color="#b45309" roughness={0.7} />
-                </mesh>
-                {/* Sturdy Side Leg Panels */}
-                <mesh position={[-0.62, 0.32, 0]}>
-                  <boxGeometry args={[0.06, 0.64, 0.55]} />
-                  <meshStandardMaterial color="#334155" metalness={0.7} />
-                </mesh>
-                <mesh position={[0.62, 0.32, 0]}>
-                  <boxGeometry args={[0.06, 0.64, 0.55]} />
-                  <meshStandardMaterial color="#334155" metalness={0.7} />
+              {/* Corridor-Facing Sign Content */}
+              <group
+                position={[isLeftSide ? 0.032 : -0.032, 0, 0]}
+                rotation={[0, isLeftSide ? Math.PI / 2 : -Math.PI / 2, 0]}
+              >
+                {/* Thin Accent Divider */}
+                <mesh position={[0, -0.015, 0.002]}>
+                  <planeGeometry args={[2.35, 0.014]} />
+                  <meshBasicMaterial color={borderHex} />
                 </mesh>
 
-                {/* Student Chairs (1 on mobile, 2 on PC) */}
-                {(isMobile ? [0] : [-0.35, 0.35]).map((chairX, chairI) => (
-                  <group key={`chair_${chairI}`} position={[chairX, 0, 0.62]}>
-                    {/* Seat & Legs */}
-                    <mesh position={[0, 0.42, 0]}>
-                      <boxGeometry args={[0.42, 0.04, 0.4]} />
-                      <meshStandardMaterial color="#78350f" roughness={0.8} />
-                    </mesh>
-                    {!isMobile && (
-                      <mesh position={[0, 0.21, 0]}>
-                        <boxGeometry args={[0.38, 0.42, 0.35]} />
-                        <meshStandardMaterial color="#1e293b" />
-                      </mesh>
-                    )}
-                    {/* Backrest */}
-                    <mesh position={[0, 0.72, 0.18]}>
-                      <boxGeometry args={[0.4, 0.24, 0.04]} />
-                      <meshStandardMaterial color="#78350f" roughness={0.8} />
-                    </mesh>
-                  </group>
-                ))}
+                {/* Status Pill Background Strip */}
+                <mesh position={[0, -0.145, 0.002]}>
+                  <planeGeometry args={[2.35, 0.2]} />
+                  <meshBasicMaterial color={statusBgHex} />
+                </mesh>
+
+                {/* Room Name (Centered cleanly, auto-sized to prevent line wrap collisions) */}
+                <Text
+                  position={[0, 0.125, 0.008]}
+                  fontSize={titleFontSize}
+                  color="#ffffff"
+                  anchorX="center"
+                  anchorY="middle"
+                  textAlign="center"
+                  lineHeight={1.1}
+                  maxWidth={2.45}
+                >
+                  {roomName}
+                </Text>
+
+                {/* Status Badge Text */}
+                <Text
+                  position={[0, -0.145, 0.008]}
+                  fontSize={0.11}
+                  color={statusTextHex}
+                  anchorX="center"
+                  anchorY="middle"
+                  textAlign="center"
+                  maxWidth={2.25}
+                >
+                  {hasExamDesk
+                    ? isExamSolved
+                      ? '✓ SOAL SELESAI'
+                      : '★ ADA SOAL PAI ★'
+                    : roomType === 'classroom'
+                    ? 'RUANG KELAS (TANPA SOAL)'
+                    : 'FASILITAS SEKOLAH'}
+                </Text>
               </group>
-            );
-          })
+            </group>
+          );
+        })()}
+
+        {/* Doorway Floor Beacon Marker Facing Corridor (Instant Visual Cue from Afar) */}
+        {hasExamDesk && (
+          <group position={[isLeftSide ? 0.65 : -0.65, 0.02, doorZ]}>
+            <mesh rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[1.1, 2.1]} />
+              <meshBasicMaterial
+                color={isExamSolved ? '#22c55e' : '#facc15'}
+                transparent
+                opacity={isExamSolved ? 0.3 : 0.65}
+                depthWrite={false}
+              />
+            </mesh>
+            {!isExamSolved && (
+              <mesh position={[isLeftSide ? 0.48 : -0.48, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                <ringGeometry args={[0.18, 0.28, 16]} />
+                <meshBasicMaterial color="#fef08a" side={THREE.DoubleSide} />
+              </mesh>
+            )}
+          </group>
         )}
+      </group>
 
       {/* ========================================================
-          8. BOOKSHELF & TRASH CAN (Omitted on mobile in empty rooms)
+          5. SPECIALIZED INTERIOR FURNISHINGS BASED ON ROOM TYPE
           ======================================================== */}
-      {(!isMobile || hasExamDesk) && (
-        <group position={[outerWallX + (isLeftSide ? 1.4 : -1.4), 0, halfD - 0.7]}>
-          <mesh position={[0, 1.45, 0]}>
-            <boxGeometry args={[2.0, 2.9, 0.65]} />
-            <meshStandardMaterial color="#78350f" roughness={0.7} />
-          </mesh>
-          {[0.6, 1.3, 2.1].map((sy, si) => (
-            <mesh key={`shelf_${si}`} position={[0, sy, 0.12]}>
-              <boxGeometry args={[1.8, 0.32, 0.5]} />
-              <meshStandardMaterial color={si % 2 === 0 ? '#1e3a8a' : '#14532d'} roughness={0.8} />
-            </mesh>
-          ))}
-        </group>
-      )}
-
-      {/* Trash Can */}
-      {!isMobile && (
-        <mesh position={[corridorWallX + (isLeftSide ? -0.5 : 0.5), 0.28, doorZ + doorW / 2 + 0.6]}>
-          <cylinderGeometry args={[0.22, 0.18, 0.56, 8]} />
-          <meshStandardMaterial color="#0284c7" roughness={0.5} />
-        </mesh>
-      )}
+      <RoomInterior
+        roomType={roomType}
+        isLeftSide={isLeftSide}
+        hasExamDesk={hasExamDesk}
+        examSpotSide={examSpotSide}
+        isMobile={isMobile}
+      />
 
       {/* Render Active Exam Desk */}
       {examDeskElement}

@@ -220,6 +220,7 @@ class MultiplayerSyncService {
         isHost: store.isHost,
         isReady: store.isReady,
         solvedQuestionIds: store.solvedQuestionIds,
+        floorDeskQuestions: store.floorDeskQuestions,
         hasStairKey: store.hasStairKey,
         isGateUnlocked: store.isGateUnlocked,
       },
@@ -266,6 +267,19 @@ class MultiplayerSyncService {
           );
           if (mergedSolved.length > store.solvedQuestionIds.length) {
             useGameStore.setState({ solvedQuestionIds: mergedSolved });
+          }
+          if (payload.isHost && payload.floorDeskQuestions?.[store.currentFloor]) {
+            const localDesks = store.floorDeskQuestions[store.currentFloor] || [];
+            const hostDesks = payload.floorDeskQuestions[store.currentFloor] as string[];
+            const hasDiff = hostDesks.some((id, idx) => localDesks[idx] !== id);
+            if (hasDiff && !store.activeQuestion) {
+              useGameStore.setState({
+                floorDeskQuestions: {
+                  ...store.floorDeskQuestions,
+                  [store.currentFloor]: hostDesks,
+                },
+              });
+            }
           }
         }
         break;
@@ -318,6 +332,15 @@ class MultiplayerSyncService {
         const questionId = msg.payload?.questionId;
         if (questionId) {
           store.solveQuestion(questionId, false);
+        }
+        break;
+      }
+
+      case 'QUESTION_REPLACED': {
+        const wrongId = msg.payload?.wrongQuestionId;
+        const newId = msg.payload?.newQuestionId;
+        if (wrongId) {
+          store.replaceQuestionOnWrong(wrongId, newId);
         }
         break;
       }

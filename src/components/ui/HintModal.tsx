@@ -7,6 +7,7 @@ import React, { useMemo } from 'react';
 import { useGameStore } from '../../store/gameStore';
 import { PAI_QUESTIONS } from '../../data/questions';
 import { getMasterKeySpawn } from '../../data/floor1Spawns';
+import { getFloorClassroomGuides } from '../../data/classroomGuides';
 import {
   Lightbulb,
   X,
@@ -24,6 +25,7 @@ import {
 
 export const HintModal: React.FC = () => {
   const currentFloor = useGameStore((s) => s.currentFloor);
+  const floorDeskQuestions = useGameStore((s) => s.floorDeskQuestions);
   const solvedQuestionIds = useGameStore((s) => s.solvedQuestionIds);
   const hasStairKey = useGameStore((s) => s.hasStairKey);
   const isGateUnlocked = useGameStore((s) => s.isGateUnlocked);
@@ -33,25 +35,21 @@ export const HintModal: React.FC = () => {
   const isExitGateUnlocked = useGameStore((s) => s.isExitGateUnlocked);
   const closeHint = useGameStore((s) => s.closeHint);
 
-  // Questions on this floor
-  const floorQuestions = useMemo(() => {
-    return PAI_QUESTIONS.filter((q) => q.floor === currentFloor);
-  }, [currentFloor]);
+  // Active 5 question IDs on this floor
+  const floorDeskIds = useMemo(() => {
+    return floorDeskQuestions[currentFloor] || [];
+  }, [currentFloor, floorDeskQuestions]);
 
-  const solvedCount = floorQuestions.filter((q) =>
-    solvedQuestionIds.includes(q.id)
+  const solvedCount = floorDeskIds.filter((id) =>
+    solvedQuestionIds.includes(id)
   ).length;
 
   const allQuestionsSolved = solvedCount >= 5;
 
-  // 5 classrooms with question desks info
-  const classroomLocations = [
-    { name: 'XI RPL 1 (Software)', side: 'Sebelah Barat (Kiri)', z: 'Z: +7.8m' },
-    { name: 'XI TKJ 1 (Jaringan)', side: 'Sebelah Timur (Kanan)', z: 'Z: +7.8m' },
-    { name: 'XI TKJ 2 (Hardware)', side: 'Sebelah Timur (Kanan)', z: 'Z: -12.2m' },
-    { name: 'XI MM 1 (Multimedia)', side: 'Sebelah Barat (Kiri)', z: 'Z: -32.2m' },
-    { name: 'Lab Komputer SIJA', side: 'Sebelah Barat (Kiri)', z: 'Z: -52.2m' },
-  ];
+  // Dynamic classroom guide locations matching Solo or Multiplayer floor layout
+  const classroomLocations = useMemo(() => {
+    return getFloorClassroomGuides(currentFloor, maxPlayers > 1);
+  }, [currentFloor, maxPlayers]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
@@ -126,7 +124,7 @@ export const HintModal: React.FC = () => {
                         </span>
                       </div>
                       <p className="text-xs text-slate-400">
-                        Masuki ruang kelas di sepanjang lorong. Dekati meja guru/soal yang memiliki suar cahaya untuk membuka soal PAI.
+                        Cari pintu kelas dengan <b className="text-amber-300">Plang Emas "★ ADA SOAL PAI"</b> dan karpet kuning di depan pintunya. Masuk ke dalam lalu dekati meja bersinar.
                       </p>
                     </div>
                   </div>
@@ -135,29 +133,36 @@ export const HintModal: React.FC = () => {
                 {/* 5 Rooms Location List */}
                 <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-800/80">
                   {classroomLocations.map((loc, idx) => {
-                    const q = floorQuestions[idx];
-                    const isSolved = q ? solvedQuestionIds.includes(q.id) : false;
+                    const qId = floorDeskIds[idx];
+                    const isSolved = qId ? solvedQuestionIds.includes(qId) : false;
                     return (
                       <div
                         key={loc.name}
-                        className={`flex items-center justify-between p-2 rounded-xl text-[11px] ${
+                        className={`flex items-start justify-between gap-2 p-2.5 rounded-xl text-[11px] ${
                           isSolved
                             ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-300'
-                            : 'bg-slate-900/60 border border-slate-800 text-slate-300'
+                            : 'bg-amber-500/5 border border-amber-500/25 text-slate-200'
                         }`}
                       >
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-start gap-2">
                           {isSolved ? (
-                            <CheckCircle2 size={14} className="text-emerald-400" />
+                            <CheckCircle2 size={14} className="text-emerald-400 shrink-0 mt-0.5" />
                           ) : (
-                            <HelpCircle size={14} className="text-amber-400" />
+                            <HelpCircle size={14} className="text-amber-400 shrink-0 mt-0.5" />
                           )}
-                          <div>
-                            <div className="font-bold">{loc.name}</div>
-                            <div className="text-[10px] text-slate-400">{loc.side}</div>
+                          <div className="space-y-0.5">
+                            <div className="font-bold text-white">{loc.name}</div>
+                            <div className="text-[10px] font-semibold text-sky-300">{loc.side}</div>
+                            <div className="text-[10px] text-slate-400 leading-snug">{loc.directionHint}</div>
                           </div>
                         </div>
-                        <span className="font-mono text-[10px] text-slate-500">{loc.z}</span>
+                        <span
+                          className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                            isSolved ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
+                          }`}
+                        >
+                          {isSolved ? 'SELESAI' : 'SOAL'}
+                        </span>
                       </div>
                     );
                   })}

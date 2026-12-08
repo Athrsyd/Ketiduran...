@@ -7,6 +7,7 @@ import React, { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameStore } from '../../store/gameStore';
+import { Question } from '../../types/game';
 import { PAI_QUESTIONS } from '../../data/questions';
 import { isPointInZone, checkAllPlayersInGatheringZone } from '../../utils/gameLogic';
 import {
@@ -61,12 +62,9 @@ const MULTI_DESK_POSITIONS_BY_FLOOR: Record<number, [number, number, number][]> 
   1: [],
 };
 
-const QUESTIONS_BY_FLOOR: Record<number, typeof PAI_QUESTIONS> = {
-  1: [],
-  2: PAI_QUESTIONS.filter((q) => q.floor === 2),
-  3: PAI_QUESTIONS.filter((q) => q.floor === 3),
-  4: PAI_QUESTIONS.filter((q) => q.floor === 4),
-};
+const QUESTION_BY_ID: Record<string, Question> = Object.fromEntries(
+  PAI_QUESTIONS.map((q) => [q.id, q])
+);
 
 export const PlayerController: React.FC = () => {
   const { camera, gl } = useThree();
@@ -117,7 +115,7 @@ export const PlayerController: React.FC = () => {
     const onMouseMove = (e: MouseEvent) => {
       if (!isPointerLockedRef.current) return;
       const store = useGameStore.getState();
-      if (store.activeQuestion !== null || store.status !== 'playing') return;
+      if (store.activeQuestion !== null || store.isSettingsOpen || store.isHintOpen || store.status !== 'playing') return;
 
       // Horizontal Yaw camera turning
       const sensitivity = 0.0022;
@@ -130,7 +128,7 @@ export const PlayerController: React.FC = () => {
 
     const onClickCanvas = () => {
       const store = useGameStore.getState();
-      if (store.activeQuestion === null && store.status === 'playing') {
+      if (store.activeQuestion === null && !store.isSettingsOpen && !store.isHintOpen && store.status === 'playing') {
         if (!isPointerLockedRef.current) {
           try {
             gl.domElement.requestPointerLock();
@@ -157,10 +155,15 @@ export const PlayerController: React.FC = () => {
     };
   }, [gl]);
 
-  // Release pointer lock when question opens, hint opens, or game ends
+  // Release pointer lock when question opens, hint opens, settings opens, or game ends
   useEffect(() => {
     const unsub = useGameStore.subscribe((state) => {
-      if (state.activeQuestion !== null || state.isHintOpen || state.status !== 'playing') {
+      if (
+        state.activeQuestion !== null ||
+        state.isHintOpen ||
+        state.isSettingsOpen ||
+        state.status !== 'playing'
+      ) {
         if (document.pointerLockElement) {
           try {
             document.exitPointerLock();
@@ -264,16 +267,17 @@ export const PlayerController: React.FC = () => {
     const store = useGameStore.getState();
     if (store.status !== 'playing') return;
 
-    // Freeze player movement when solving question, reading hint, or when stunned!
-    if (store.activeQuestion !== null || store.isHintOpen || store.isStunned) return;
+    // Freeze player movement when solving question, reading hint, adjusting settings, or when stunned!
+    if (store.activeQuestion !== null || store.isHintOpen || store.isSettingsOpen || store.isStunned) return;
 
-    // Handle Teleport Target from Map Viewer
+    // Handle Teleport Target from Map Viewer / Floor Transition / Game Restart
     if (store.teleportTarget) {
       camera.position.set(
         store.teleportTarget[0],
         store.teleportTarget[1],
         store.teleportTarget[2]
       );
+      yawRef.current = store.myYaw;
       useGameStore.setState({ teleportTarget: null });
     }
 
@@ -470,16 +474,16 @@ export const PlayerController: React.FC = () => {
     let minDist = 3.4;
 
     if (store.currentFloor > 1) {
-      // Check 5 desks inside the expanded classrooms using zero-allocation cached structures
-      const floorQuestions = QUESTIONS_BY_FLOOR[store.currentFloor] || [];
+      // Check 5 active desks inside the expanded classrooms using zero-allocation O(1) lookup
+      const floorDeskIds = store.floorDeskQuestions[store.currentFloor] || [];
       const deskList = isMultiplayer
         ? (MULTI_DESK_POSITIONS_BY_FLOOR[store.currentFloor] || [])
         : SOLO_DESK_POSITIONS;
 
-      for (let idx = 0; idx < floorQuestions.length; idx++) {
-        const q = floorQuestions[idx];
+      for (let idx = 0; idx < floorDeskIds.length; idx++) {
+        const q = QUESTION_BY_ID[floorDeskIds[idx]];
         const dpos = deskList[idx];
-        if (dpos) {
+        if (q && dpos) {
           const dist = Math.hypot(currentPos.x - dpos[0], currentPos.z - dpos[2]);
           const isSolved = store.solvedQuestionIds.includes(q.id);
           if (dist < minDist && !isSolved) {
@@ -495,7 +499,9 @@ export const PlayerController: React.FC = () => {
       }
 
       // Check Stair Key
-      const allSolved = floorQuestions.every((q) => store.solvedQuestionIds.includes(q.id));
+      const allSolved =
+        floorDeskIds.length >= 5 &&
+        floorDeskIds.every((qId) => store.solvedQuestionIds.includes(qId));
       if (allSolved && !store.hasStairKey && !store.isGateUnlocked) {
         const keyPos = isMultiplayer
           ? (store.currentFloor === 3 ? [0, 2] : [0, -30])
@@ -680,22 +686,20 @@ export const PlayerController: React.FC = () => {
       <spotLight
         ref={spotLightRef}
         color="#ffffff"
-        intensity={flashlightOn ? (isMobile ? 2.6 : 3.0) : 0}
-        angle={Math.PI / 5}
-        penumbra={0.45}
-        distance={isMobile ? 18 : 26}
-        decay={2}
+        intensity={flashlightOn ? (isMobile ? 3.2 : 3.6) : 0}
+        angle={Math.PI / 4.5}
+        penumbra={0.48}
+        distance={isMobile ? 22 : 30}
+        decay={1.9}
       />
 
-      {/* Subtle Personal Ambient Fill Light around player (Desktop PC only) */}
-      {!isMobile && (
-        <pointLight
-          ref={fillLightRef}
-          color="#fef08a"
-          intensity={flashlightOn ? 0.35 : 0.08}
-          distance={5}
-        />
-      )}
+      {/* Subtle Personal Ambient Fill Light around player */}
+      <pointLight
+        ref={fillLightRef}
+        color="#fef9c3"
+        intensity={flashlightOn ? (isMobile ? 0.32 : 0.42) : 0.1}
+        distance={6}
+      />
     </>
   );
 };

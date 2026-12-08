@@ -14,6 +14,8 @@ import { Key, DoorOpen, HelpCircle, Maximize, Minimize, Zap } from 'lucide-react
 
 export const TouchControls: React.FC = () => {
   const activeQuestion = useGameStore((s) => s.activeQuestion);
+  const isHintOpen = useGameStore((s) => s.isHintOpen);
+  const isSettingsOpen = useGameStore((s) => s.isSettingsOpen);
   const status = useGameStore((s) => s.status);
   const nearbyInteractable = useGameStore((s) => s.nearbyInteractable);
   const openQuestion = useGameStore((s) => s.openQuestion);
@@ -74,7 +76,7 @@ export const TouchControls: React.FC = () => {
     setIsTouchDevice('ontouchstart' in window || navigator.maxTouchPoints > 0);
   }, []);
 
-  if (!isTouchDevice || status !== 'playing' || activeQuestion !== null) {
+  if (!isTouchDevice || status !== 'playing' || activeQuestion !== null || isHintOpen || isSettingsOpen) {
     return null;
   }
 
@@ -269,7 +271,7 @@ export const TouchControls: React.FC = () => {
       <div className="absolute bottom-6 left-6 pointer-events-auto touch-none">
         <div
           ref={joystickBaseRef}
-          className="w-32 h-32 rounded-full border-2 border-emerald-500/50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center shadow-lg"
+          className="w-32 h-32 rounded-full border-2 border-emerald-400 bg-slate-950/90 backdrop-blur-xs flex items-center justify-center shadow-[0_0_24px_rgba(0,0,0,0.9)]"
           onTouchStart={handleJoystickStart}
           onTouchMove={handleJoystickMove}
           onTouchEnd={handleJoystickEnd}
@@ -278,9 +280,9 @@ export const TouchControls: React.FC = () => {
           {/* Inner stick knob */}
           <div
             ref={knobRef}
-            className="w-14 h-14 rounded-full border-2 border-emerald-300 bg-emerald-500/90 text-slate-950 flex items-center justify-center pointer-events-none shadow-md"
+            className="w-14 h-14 rounded-full border-2 border-white bg-emerald-400 text-slate-950 flex items-center justify-center pointer-events-none shadow-lg"
           >
-            <div className="w-4 h-4 rounded-full bg-white/60" />
+            <div className="w-4 h-4 rounded-full bg-white/80" />
           </div>
         </div>
       </div>
@@ -289,7 +291,7 @@ export const TouchControls: React.FC = () => {
       <div className="absolute top-4 left-1/2 -translate-x-1/2 pointer-events-auto sm:hidden">
         <button
           onClick={handleToggleFullscreen}
-          className="px-3 py-1.5 rounded-full bg-slate-900/80 border border-slate-700/80 text-slate-300 text-[11px] font-bold flex items-center gap-1.5 shadow-lg active:scale-95 transition"
+          className="px-3 py-1.5 rounded-full bg-slate-950/95 border-2 border-slate-300 text-white text-[11px] font-bold flex items-center gap-1.5 shadow-[0_4px_14px_rgba(0,0,0,0.85)] active:scale-95 transition"
         >
           {isFullscreen ? <Minimize size={13} /> : <Maximize size={13} />}
           <span>{isFullscreen ? 'Normal' : 'Layar Penuh'}</span>
@@ -301,7 +303,7 @@ export const TouchControls: React.FC = () => {
         <div className="absolute bottom-8 right-8 pointer-events-auto animate-in zoom-in duration-150">
           <button
             onClick={handleAction}
-            className="w-20 h-20 rounded-2xl bg-amber-500 active:bg-amber-400 text-slate-950 font-black shadow-2xl shadow-amber-500/40 flex flex-col items-center justify-center gap-1 active:scale-95 transition cursor-pointer border-2 border-amber-300"
+            className="w-20 h-20 rounded-2xl bg-amber-400 active:bg-amber-300 text-slate-950 font-black shadow-[0_0_25px_rgba(245,158,11,0.75)] flex flex-col items-center justify-center gap-1 active:scale-95 transition cursor-pointer border-2 border-white"
           >
             {nearbyInteractable.type === 'question' && <HelpCircle size={28} />}
             {(nearbyInteractable.type === 'stair_key' ||

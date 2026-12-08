@@ -15,9 +15,28 @@ import {
   getFloorSpawnPosition,
   canTeamEscape,
   isTeamWiped,
+  createInitialFloorDeskQuestions,
+  pickReplacementQuestionId,
+  shortestAngleDiff,
+  getRelativeDirectionGuide,
 } from './gameLogic.ts';
-import { resolveMovement, getUpperFloorWalls, getMultiplayerFloorWalls } from './collision.ts';
+import {
+  resolveMovement,
+  getUpperFloorWalls,
+  getFloor1Walls,
+  getMultiplayerFloorWalls,
+  getMultiplayerFloor1Walls,
+} from './collision.ts';
 import { MASTER_KEY_SPAWNS, getMasterKeySpawn } from '../data/floor1Spawns.ts';
+import { PAI_QUESTIONS } from '../data/questions.ts';
+import { getFloorClassroomGuides } from '../data/classroomGuides.ts';
+import {
+  sound,
+  BGM_START_OFFSET_SECONDS,
+  DEFAULT_BRIGHTNESS,
+  MIN_BRIGHTNESS,
+  MAX_BRIGHTNESS,
+} from '../services/soundEngine.ts';
 
 describe('Game Pure Logic Tests', () => {
   test('validateMultipleChoice checks correct option', () => {
@@ -320,5 +339,145 @@ describe('Game Pure Logic Tests', () => {
       true
     );
     assert.strictEqual(isTeamWiped(true, []), true);
+  });
+
+  test('PAI_QUESTIONS contains 15 primary + 15 backup valid questions across floors 4, 3, 2', () => {
+    const ids = new Set(PAI_QUESTIONS.map((q) => q.id));
+    assert.strictEqual(ids.size, PAI_QUESTIONS.length, 'Question IDs must be unique');
+    assert.strictEqual(PAI_QUESTIONS.length, 30);
+
+    for (const floor of [4, 3, 2]) {
+      const primary = PAI_QUESTIONS.filter((q) => q.floor === floor && !q.isBackup);
+      const backup = PAI_QUESTIONS.filter((q) => q.floor === floor && q.isBackup);
+      assert.strictEqual(primary.length, 5, `Floor ${floor} must have 5 primary questions`);
+      assert.strictEqual(backup.length, 5, `Floor ${floor} must have 5 backup questions`);
+    }
+  });
+
+  test('createInitialFloorDeskQuestions and pickReplacementQuestionId swap wrong questions cleanly', () => {
+    const initial = createInitialFloorDeskQuestions(PAI_QUESTIONS);
+    assert.strictEqual(initial[4].length, 5);
+    assert.strictEqual(initial[3].length, 5);
+    assert.strictEqual(initial[2].length, 5);
+    assert.strictEqual(initial[4].every((id) => id.startsWith('f4_q')), true);
+
+    const replacement = pickReplacementQuestionId(
+      4,
+      'f4_q1',
+      initial[4],
+      ['f4_q2'],
+      ['f4_q1'],
+      PAI_QUESTIONS,
+      () => 0
+    );
+    assert.ok(replacement);
+    assert.strictEqual(replacement.startsWith('f4_b'), true);
+    assert.strictEqual(initial[4].includes(replacement), false);
+
+    // Falls back gracefully even if all backup questions were attempted previously
+    const allF4Backups = PAI_QUESTIONS.filter((q) => q.floor === 4 && q.isBackup).map((q) => q.id);
+    const recycled = pickReplacementQuestionId(
+      4,
+      'f4_q1',
+      initial[4],
+      ['f4_q2'],
+      ['f4_q1', ...allF4Backups],
+      PAI_QUESTIONS,
+      () => 0
+    );
+    assert.ok(recycled);
+    assert.notStrictEqual(recycled, 'f4_q1');
+  });
+
+  test('shortestAngleDiff always resolves shortest rotation across +/- PI', () => {
+    const d1 = shortestAngleDiff(Math.PI - 0.1, -Math.PI + 0.1);
+    assert.strictEqual(Math.abs(d1 - 0.2) < 1e-6, true, `Expected ~+0.2, got ${d1}`);
+
+    const d2 = shortestAngleDiff(-Math.PI + 0.1, Math.PI - 0.1);
+    assert.strictEqual(Math.abs(d2 - (-0.2)) < 1e-6, true, `Expected ~-0.2, got ${d2}`);
+  });
+
+  test('getRelativeDirectionGuide identifies Depan, Kanan, Kiri, and Belakang accurately', () => {
+    // Player at origin facing -Z (yaw = 0)
+    const front = getRelativeDirectionGuide([0, 1.6, 0], 0, [0, 0, -10]);
+    assert.strictEqual(front.directionLabel, 'Depan');
+    assert.strictEqual(front.distance, 10);
+
+    const right = getRelativeDirectionGuide([0, 1.6, 0], 0, [10, 0, 0]);
+    assert.strictEqual(right.directionLabel, 'Kanan');
+
+    const left = getRelativeDirectionGuide([0, 1.6, 0], 0, [-10, 0, 0]);
+    assert.strictEqual(left.directionLabel, 'Kiri');
+
+    const back = getRelativeDirectionGuide([0, 1.6, 0], 0, [0, 0, 10]);
+    assert.strictEqual(back.directionLabel, 'Belakang');
+  });
+
+  test('getFloorClassroomGuides provides 5 valid room guides per upper floor for Solo & Multiplayer', () => {
+    for (const floor of [4, 3, 2]) {
+      assert.strictEqual(getFloorClassroomGuides(floor, false).length, 5);
+      assert.strictEqual(getFloorClassroomGuides(floor, true).length, 5);
+    }
+    assert.strictEqual(getFloorClassroomGuides(1, false).length, 0);
+  });
+
+  test('BGM_START_OFFSET_SECONDS strictly starts at 30 seconds to skip watermark', () => {
+    assert.strictEqual(BGM_START_OFFSET_SECONDS, 30);
+  });
+
+  test('Brightness bounds and independent music/SFX volume controls clamp safely', () => {
+    assert.strictEqual(DEFAULT_BRIGHTNESS >= MIN_BRIGHTNESS && DEFAULT_BRIGHTNESS <= MAX_BRIGHTNESS, true);
+
+    sound.setMusicVolume(0.6);
+    assert.strictEqual(sound.getMusicVolume(), 0.6);
+    sound.setMusicVolume(2.0);
+    assert.strictEqual(sound.getMusicVolume(), 1);
+    sound.setMusicVolume(-0.5);
+    assert.strictEqual(sound.getMusicVolume(), 0);
+
+    sound.setSfxVolume(0.8);
+    assert.strictEqual(sound.getSfxVolume(), 0.8);
+    sound.setSfxVolume(5.0);
+    assert.strictEqual(sound.getSfxVolume(), 1);
+    sound.setSfxVolume(-1.0);
+    assert.strictEqual(sound.getSfxVolume(), 0);
+
+    // Restore sensible defaults
+    sound.setMusicVolume(0.45);
+    sound.setSfxVolume(0.75);
+  });
+
+  test('Floor 3 partition walls seal stair gate seamlessly from X = -19 to +19', () => {
+    const lockedWalls = getMultiplayerFloorWalls(3, false);
+    const bounds = { minX: -38, maxX: 38, minZ: -74, maxZ: 14 };
+    const r = 0.35;
+
+    // Attempting to walk around left/right side of locked gate at X = -8 or X = +8 must be BLOCKED
+    const [, zLeft] = resolveMovement(-8, -68, -8, -72, r, lockedWalls, bounds);
+    assert.strictEqual(zLeft >= -69.7 + r - 0.05, true, `Bypassed left of Floor 3 gate: Z = ${zLeft}`);
+
+    const [, zRight] = resolveMovement(10, -68, 10, -72, r, lockedWalls, bounds);
+    assert.strictEqual(zRight >= -69.7 + r - 0.05, true, `Bypassed right of Floor 3 gate: Z = ${zRight}`);
+
+    // Center X = 0 passes through only when unlocked
+    const unlockedWalls = getMultiplayerFloorWalls(3, true);
+    const [, zOpen] = resolveMovement(0, -68, 0, -72, r, unlockedWalls, bounds);
+    assert.strictEqual(Math.abs(zOpen - (-72)) < 0.05, true, `Blocked center open gate: Z = ${zOpen}`);
+  });
+
+  test('Floor 1 exit gates connect flush to perimeter side walls in Solo & Multiplayer', () => {
+    const r = 0.35;
+
+    // Solo Floor 1: side wing wall at X = -4.5 between Z = -108 and -104
+    const soloWalls = getFloor1Walls(false);
+    const soloBounds = { minX: -48, maxX: 48, minZ: -108, maxZ: 14 };
+    const [sX] = resolveMovement(-6.0, -106, -2.0, -106, r, soloWalls, soloBounds);
+    assert.strictEqual(sX <= -4.75 - r + 0.05, true, `Solo Floor 1 gate alcove bypassed: X = ${sX}`);
+
+    // Multiplayer Floor 1: side wing wall at X = +4.5 between Z = -156 and -148
+    const multiWalls = getMultiplayerFloor1Walls(false);
+    const multiBounds = { minX: -70, maxX: 70, minZ: -156, maxZ: 14 };
+    const [mX] = resolveMovement(6.0, -152, 2.0, -152, r, multiWalls, multiBounds);
+    assert.strictEqual(mX >= 4.75 + r - 0.05, true, `Multi Floor 1 gate alcove bypassed: X = ${mX}`);
   });
 });

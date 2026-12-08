@@ -19,6 +19,7 @@ import {
   TreePine,
   Users,
   User,
+  Bot,
 } from 'lucide-react';
 
 export const MapViewerOverlay: React.FC = () => {
@@ -35,6 +36,8 @@ export const MapViewerOverlay: React.FC = () => {
   const setMaxPlayers = useGameStore((s) => s.setMaxPlayers);
   const demoTeammatesActive = useGameStore((s) => s.demoTeammatesActive);
   const toggleDemoTeammates = useGameStore((s) => s.toggleDemoTeammates);
+  const testRobotInViewer = useGameStore((s) => s.testRobotInViewer);
+  const toggleTestRobotInViewer = useGameStore((s) => s.toggleTestRobotInViewer);
   const teammates = useGameStore((s) => s.teammates);
   const isMultiplayer = maxPlayers > 1;
 
@@ -176,6 +179,22 @@ export const MapViewerOverlay: React.FC = () => {
             <Users size={13} />
             <span>{demoTeammatesActive ? 'Demo Teman: ON' : 'Demo Teman: OFF'}</span>
           </button>
+
+          {/* Toggle Robot AI Chase in Preview Mode on Floor 1 */}
+          {currentFloor === 1 && (
+            <button
+              onClick={toggleTestRobotInViewer}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold transition cursor-pointer ${
+                testRobotInViewer
+                  ? 'bg-rose-500 text-white shadow-md shadow-rose-900/50 ring-2 ring-rose-300'
+                  : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+              }`}
+              title="Aktifkan/Matikan kejaran AI Robot Pengawas saat mengecek Lantai 1"
+            >
+              <Bot size={13} />
+              <span>{testRobotInViewer ? 'Test AI Robot: ON' : 'Test AI Robot: OFF'}</span>
+            </button>
+          )}
         </div>
 
         {/* Right: Camera Mode & Exit */}

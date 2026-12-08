@@ -120,6 +120,20 @@ export const QuestionDesk = React.memo<QuestionDeskProps>(({
           />
         </mesh>
 
+        {/* Tall Vertical Light Beam so Exam Desk is easily spotted inside room */}
+        {!isSolved && (
+          <mesh position={[0, 1.3, 0]}>
+            <cylinderGeometry args={[0.06, 0.22, 2.2, 12, 1, true]} />
+            <meshBasicMaterial
+              color={isNearby ? '#38bdf8' : '#facc15'}
+              transparent
+              opacity={0.22}
+              side={THREE.DoubleSide}
+              depthWrite={false}
+            />
+          </mesh>
+        )}
+
         {/* Subtle point light over the desk (on mobile only illuminated when player is nearby) */}
         {(!isMobile || isNearby) && (
           <pointLight

@@ -12,6 +12,7 @@ export interface BaseQuestion {
   topic: string;
   explanation: string;
   type: QuestionType;
+  isBackup?: boolean;
 }
 
 export interface MultipleChoiceQuestion extends BaseQuestion {
@@ -93,6 +94,7 @@ export interface SyncMessage {
     | 'PLAYER_READY'
     | 'GAME_START'
     | 'QUESTION_SOLVED'
+    | 'QUESTION_REPLACED'
     | 'KEY_COLLECTED'
     | 'GATE_UNLOCKED'
     | 'FLOOR_TRANSITION'

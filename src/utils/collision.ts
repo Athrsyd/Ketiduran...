@@ -250,6 +250,8 @@ function buildUpperFloorWalls(isGateUnlocked: boolean): WallAABB[] {
   // South of Room 7/8 to Gate (Z: -74.0 to -59.5)
   walls.push({ minX: -3.65, maxX: -3.35, minZ: -74.0, maxZ: -59.5 });
   walls.push({ minX: 3.35, maxX: 3.65, minZ: -74.0, maxZ: -59.5 });
+  // South End Back Wall (Z = -74)
+  walls.push({ minX: -3.65, maxX: 3.65, minZ: -74.15, maxZ: -73.85 });
 
   return walls;
 }
@@ -292,7 +294,9 @@ function buildFloor1Walls(isExitGateUnlocked: boolean): WallAABB[] {
   walls.push({ minX: -48.0, maxX: -4.5, minZ: -108.2, maxZ: -107.8 });
   walls.push({ minX: 4.5, maxX: 48.0, minZ: -108.2, maxZ: -107.8 });
 
-  // 5. Main Exit Gate at Z = -104 (Width = 9m, from X = -4.5 to 4.5)
+  // 5. Main Exit Gate at Z = -104 (Width = 9m, from X = -4.5 to 4.5) + Side Wing Walls back to Z = -108
+  walls.push({ minX: -4.75, maxX: -4.25, minZ: -108.0, maxZ: -104.0 });
+  walls.push({ minX: 4.25, maxX: 4.75, minZ: -108.0, maxZ: -104.0 });
   if (!isExitGateUnlocked) {
     walls.push({ minX: -4.5, maxX: 4.5, minZ: -104.3, maxZ: -103.7 });
   } else {
@@ -485,7 +489,11 @@ function buildMultiFloor3Walls(isGateUnlocked: boolean): WallAABB[] {
   walls.push({ minX: 18.85, maxX: 31.0, minZ: -42.65, maxZ: -42.35 }); // North
   walls.push({ minX: 18.85, maxX: 31.0, minZ: -53.65, maxZ: -53.35 }); // South
 
-  // 8. Stair Gate at [0, 0, -70]
+  // 8. Stair Gate Partition Wall at Z = -70 (Seals full X: -19 to +19 width, gate opening X: [-3.5, 3.5])
+  walls.push({ minX: -19.15, maxX: -3.5, minZ: -70.3, maxZ: -69.7 });
+  walls.push({ minX: 3.5, maxX: 19.15, minZ: -70.3, maxZ: -69.7 });
+  walls.push({ minX: -3.65, maxX: -3.35, minZ: -74.0, maxZ: -70.0 });
+  walls.push({ minX: 3.35, maxX: 3.65, minZ: -74.0, maxZ: -70.0 });
   if (!isGateUnlocked) {
     walls.push({ minX: -3.5, maxX: 3.5, minZ: -70.3, maxZ: -69.7 });
   } else {
@@ -598,7 +606,9 @@ function buildMultiFloor1Walls(isExitGateUnlocked: boolean): WallAABB[] {
   walls.push({ minX: -70.0, maxX: -4.5, minZ: -156.3, maxZ: -155.7 });
   walls.push({ minX: 4.5, maxX: 70.0, minZ: -156.3, maxZ: -155.7 });
 
-  // 4. Grand Exit Gate at Z = -148 (Width = 9m, X: [-4.5, 4.5])
+  // 4. Grand Exit Gate at Z = -148 (Width = 9m, X: [-4.5, 4.5]) + Side Alcove Walls back to Z = -156
+  walls.push({ minX: -4.75, maxX: -4.25, minZ: -156.0, maxZ: -148.0 });
+  walls.push({ minX: 4.25, maxX: 4.75, minZ: -156.0, maxZ: -148.0 });
   if (!isExitGateUnlocked) {
     walls.push({ minX: -4.5, maxX: 4.5, minZ: -148.3, maxZ: -147.7 });
   } else {

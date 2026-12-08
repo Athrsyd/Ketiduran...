@@ -21,6 +21,7 @@ export const SoloSchoolFloor: React.FC = () => {
   const currentFloor = useGameStore((s) => s.currentFloor);
   const graphicsQuality = useGameStore((s) => s.graphicsQuality);
   const isMobile = graphicsQuality === 'mobile';
+  const floorDeskQuestions = useGameStore((s) => s.floorDeskQuestions);
   const solvedQuestionIds = useGameStore((s) => s.solvedQuestionIds);
   const hasStairKey = useGameStore((s) => s.hasStairKey);
   const isGateUnlocked = useGameStore((s) => s.isGateUnlocked);
@@ -33,10 +34,13 @@ export const SoloSchoolFloor: React.FC = () => {
   const teammates = useGameStore((s) => s.teammates);
   const myIsInGatheringZone = useGameStore((s) => s.myIsInGatheringZone);
 
-  // Questions for this floor
+  // Active 5 Questions for this floor (dynamically reflects replacements on wrong answer)
   const floorQuestions = useMemo(() => {
-    return PAI_QUESTIONS.filter((q) => q.floor === currentFloor);
-  }, [currentFloor]);
+    const activeIds = floorDeskQuestions[currentFloor] || [];
+    return activeIds
+      .map((id) => PAI_QUESTIONS.find((q) => q.id === id))
+      .filter((q): q is NonNullable<typeof q> => Boolean(q));
+  }, [currentFloor, floorDeskQuestions]);
 
   // 5 Strategic Question Desk Placements in the expanded rooms:
   // Desk 0: Room 1 (XI RPL 1, Left) -> [-11.5, 0, 7.8]
@@ -81,13 +85,13 @@ export const SoloSchoolFloor: React.FC = () => {
           {/* Main Corridor Floor (Width = 7.0m, from X = -3.5 to +3.5, Length = 88m from Z = 14 to -74) */}
           <mesh position={[0, 0, -30]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
             <planeGeometry args={[7.0, 88]} />
-            <meshStandardMaterial color="#334155" roughness={0.6} metalness={0.1} />
+            <meshStandardMaterial color="#475569" roughness={0.55} metalness={0.08} />
           </mesh>
 
           {/* Corridor Ceiling */}
           <mesh position={[0, 3.8, -30]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[7.0, 88]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.9} />
+            <meshStandardMaterial color="#1e293b" roughness={0.85} />
           </mesh>
 
           {/* Corridor Ceiling Fluorescent Lights (Zero fragment shading cost with MeshBasicMaterial) */}
@@ -259,6 +263,11 @@ export const SoloSchoolFloor: React.FC = () => {
             <boxGeometry args={[0.3, 3.8, 14.5]} />
             <meshStandardMaterial color="#f8fafc" roughness={0.8} />
           </mesh>
+          {/* South End Wall closing stairwell behind Stair Gate (Z = -74) */}
+          <mesh position={[0, 1.9, -74]}>
+            <boxGeometry args={[7.3, 3.8, 0.3]} />
+            <meshStandardMaterial color="#1e293b" roughness={0.8} />
+          </mesh>
 
           {/* Potted plants in corridor corners */}
           {[-2.8, 2.8].map((px) =>
@@ -285,12 +294,14 @@ export const SoloSchoolFloor: React.FC = () => {
             position={[-9.5, 0, 6]}
             isLeftSide={true}
             hasExamDesk={true}
+            isExamSolved={floorQuestions[0] ? solvedQuestionIds.includes(floorQuestions[0].id) : false}
           />
           <ClassroomRoom
             roomName="KELAS XI TKJ 1"
             position={[9.5, 0, 6]}
             isLeftSide={false}
             hasExamDesk={true}
+            isExamSolved={floorQuestions[1] ? solvedQuestionIds.includes(floorQuestions[1].id) : false}
           />
 
           {/* WING 2: MID-FRONT (Z = -14) */}
@@ -305,6 +316,7 @@ export const SoloSchoolFloor: React.FC = () => {
             position={[9.5, 0, -14]}
             isLeftSide={false}
             hasExamDesk={true}
+            isExamSolved={floorQuestions[2] ? solvedQuestionIds.includes(floorQuestions[2].id) : false}
           />
 
           {/* WING 3: MID-BACK (Z = -34) */}
@@ -313,6 +325,7 @@ export const SoloSchoolFloor: React.FC = () => {
             position={[-9.5, 0, -34]}
             isLeftSide={true}
             hasExamDesk={true}
+            isExamSolved={floorQuestions[3] ? solvedQuestionIds.includes(floorQuestions[3].id) : false}
           />
           <ClassroomRoom
             roomName="KELAS XI OTKP"
@@ -326,12 +339,16 @@ export const SoloSchoolFloor: React.FC = () => {
             roomName="LAB KOMPUTER & PAI"
             position={[-9.5, 0, -54]}
             isLeftSide={true}
+            roomType="computer_lab"
             hasExamDesk={true}
+            examSpotSide="left"
+            isExamSolved={floorQuestions[4] ? solvedQuestionIds.includes(floorQuestions[4].id) : false}
           />
           <ClassroomRoom
             roomName="PERPUSTAKAAN SEKOLAH"
             position={[9.5, 0, -54]}
             isLeftSide={false}
+            roomType="library"
             hasExamDesk={false}
           />
 
@@ -384,11 +401,11 @@ export const SoloSchoolFloor: React.FC = () => {
           {/* Ground floor school entrance lobby / hallway (Width = 7.0m, Length = 30m, Z: 14 to -16) */}
           <mesh position={[0, 0, -1]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
             <planeGeometry args={[7.0, 30]} />
-            <meshStandardMaterial color="#334155" roughness={0.7} />
+            <meshStandardMaterial color="#475569" roughness={0.65} />
           </mesh>
           <mesh position={[0, 3.8, -1]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[7.0, 30]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.9} />
+            <meshStandardMaterial color="#1e293b" roughness={0.85} />
           </mesh>
           <mesh position={[0, 1.9, 14]}>
             <boxGeometry args={[7.0, 3.8, 0.3]} />
@@ -436,6 +453,15 @@ export const SoloSchoolFloor: React.FC = () => {
           </mesh>
           <mesh position={[26.25, 2.2, -108]}>
             <boxGeometry args={[43.5, 4.4, 0.4]} />
+            <meshStandardMaterial color="#1e293b" roughness={0.9} />
+          </mesh>
+          {/* Exit Gate Side Wing Walls connecting Gate (Z=-104) flush into South Wall (Z=-108) */}
+          <mesh position={[-4.5, 2.2, -106]}>
+            <boxGeometry args={[0.45, 4.4, 4.2]} />
+            <meshStandardMaterial color="#1e293b" roughness={0.9} />
+          </mesh>
+          <mesh position={[4.5, 2.2, -106]}>
+            <boxGeometry args={[0.45, 4.4, 4.2]} />
             <meshStandardMaterial color="#1e293b" roughness={0.9} />
           </mesh>
           {/* West Wall (X = -48) */}

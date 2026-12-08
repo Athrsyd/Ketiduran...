@@ -5,14 +5,17 @@
 
 import React, { useMemo, useState, useEffect } from 'react';
 import { useGameStore } from '../../store/gameStore';
-import { PAI_QUESTIONS } from '../../data/questions';
 import { requestGameFullscreen, exitGameFullscreen } from '../../utils/fullscreen';
 import { getMasterKeySpawn } from '../../data/floor1Spawns';
+import { getFloorClassroomGuides } from '../../data/classroomGuides';
+import { getRelativeDirectionGuide } from '../../utils/gameLogic';
+import { sound, MIN_BRIGHTNESS, MAX_BRIGHTNESS } from '../../services/soundEngine';
 import {
   Key,
   Flashlight,
   Volume2,
   VolumeX,
+  Music,
   Users,
   DoorOpen,
   ShieldAlert,
@@ -23,6 +26,10 @@ import {
   AlertTriangle,
   Zap,
   Radio,
+  Compass,
+  Sun,
+  X,
+  SlidersHorizontal,
 } from 'lucide-react';
 
 export const HUD: React.FC = () => {
@@ -31,7 +38,20 @@ export const HUD: React.FC = () => {
   const toggleHint = useGameStore((s) => s.toggleHint);
   const graphicsQuality = useGameStore((s) => s.graphicsQuality);
   const toggleGraphicsQuality = useGameStore((s) => s.toggleGraphicsQuality);
+  const brightness = useGameStore((s) => s.brightness);
+  const setBrightness = useGameStore((s) => s.setBrightness);
+  const musicVolume = useGameStore((s) => s.musicVolume);
+  const setMusicVolume = useGameStore((s) => s.setMusicVolume);
+  const sfxVolume = useGameStore((s) => s.sfxVolume);
+  const setSfxVolume = useGameStore((s) => s.setSfxVolume);
+  const isSettingsOpen = useGameStore((s) => s.isSettingsOpen);
+  const activeSettingsTab = useGameStore((s) => s.activeSettingsTab);
+  const openSettings = useGameStore((s) => s.openSettings);
+  const closeSettings = useGameStore((s) => s.closeSettings);
+  const floorDeskQuestions = useGameStore((s) => s.floorDeskQuestions);
   const solvedQuestionIds = useGameStore((s) => s.solvedQuestionIds);
+  const myPosition = useGameStore((s) => s.myPosition);
+  const myYaw = useGameStore((s) => s.myYaw);
   const hasStairKey = useGameStore((s) => s.hasStairKey);
   const isGateUnlocked = useGameStore((s) => s.isGateUnlocked);
   const hasMasterKey = useGameStore((s) => s.hasMasterKey);
@@ -91,14 +111,44 @@ export const HUD: React.FC = () => {
     }
   };
 
-  // Solved count on current floor
-  const floorQuestions = useMemo(() => {
-    return PAI_QUESTIONS.filter((q) => q.floor === currentFloor);
-  }, [currentFloor]);
+  // Active 5 question IDs on current floor
+  const floorDeskIds = useMemo(() => {
+    return floorDeskQuestions[currentFloor] || [];
+  }, [currentFloor, floorDeskQuestions]);
 
-  const solvedOnFloor = floorQuestions.filter((q) =>
-    solvedQuestionIds.includes(q.id)
+  const solvedOnFloor = floorDeskIds.filter((qId) =>
+    solvedQuestionIds.includes(qId)
   ).length;
+
+  // Nearest unsolved classroom compass guide for Floors 4, 3, 2
+  const nearestUnsolvedGuide = useMemo(() => {
+    if (currentFloor <= 1 || solvedOnFloor >= 5) return null;
+    const guides = getFloorClassroomGuides(currentFloor, maxPlayers > 1);
+    let best: {
+      name: string;
+      side: string;
+      distance: number;
+      directionLabel: string;
+      arrow: string;
+    } | null = null;
+
+    for (let i = 0; i < guides.length; i++) {
+      const qId = floorDeskIds[i];
+      if (qId && solvedQuestionIds.includes(qId)) continue;
+      const g = guides[i];
+      const rel = getRelativeDirectionGuide(myPosition, myYaw, g.deskPosition);
+      if (!best || rel.distance < best.distance) {
+        best = {
+          name: g.name,
+          side: g.side,
+          distance: rel.distance,
+          directionLabel: rel.directionLabel,
+          arrow: rel.arrow,
+        };
+      }
+    }
+    return best;
+  }, [currentFloor, solvedOnFloor, floorDeskIds, solvedQuestionIds, maxPlayers, myPosition, myYaw]);
 
   // Gathering Zone status
   const teammatesOnFloor = Object.values(teammates).filter((tm) => tm.currentFloor === currentFloor);
@@ -156,9 +206,19 @@ export const HUD: React.FC = () => {
                     style={{ width: `${(solvedOnFloor / 5) * 100}%` }}
                   />
                 </div>
-                <div className="text-[11px] text-slate-400 pt-0.5">
+                <div className="text-[11px] text-slate-400 pt-0.5 space-y-1.5">
                   {solvedOnFloor < 5 ? (
-                    'Cari 5 meja soal di ruang-ruang kelas.'
+                    <>
+                      <div>Cari pintu kelas dengan <b className="text-amber-300">plang emas "ADA SOAL"</b>.</div>
+                      {nearestUnsolvedGuide && (
+                        <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-400/40 text-amber-200 font-semibold text-[10.5px] sm:text-[11px]">
+                          <Compass size={13} className="text-amber-400 shrink-0" />
+                          <span className="truncate">
+                            Terdekat: <b className="text-white">{nearestUnsolvedGuide.name}</b> ({nearestUnsolvedGuide.distance}m • {nearestUnsolvedGuide.arrow} {nearestUnsolvedGuide.directionLabel})
+                          </span>
+                        </div>
+                      )}
+                    </>
                   ) : !hasStairKey && !isGateUnlocked ? (
                     <span className="text-amber-400 font-semibold animate-pulse">
                       ★ Kunci tangga muncul di koridor tengah! Ambil kuncinya.
@@ -215,31 +275,31 @@ export const HUD: React.FC = () => {
           </div>
         </div>
 
-        {/* Right: Key Status & Quick Settings */}
-        <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto relative z-40 touch-manipulation">
+        {/* Right: Key Status & High-Contrast Quick Controls */}
+        <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 pointer-events-auto relative z-40 touch-manipulation max-w-[60vw] sm:max-w-none">
           {/* Mission Objective Hint Button */}
           <button
             onClick={toggleHint}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-amber-400/60 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold text-xs shadow-lg transition active:scale-95 cursor-pointer touch-manipulation animate-pulse hover:animate-none"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border-2 border-amber-400 bg-amber-950/95 hover:bg-amber-900 text-amber-200 font-bold text-xs shadow-[0_4px_14px_rgba(0,0,0,0.85)] transition active:scale-95 cursor-pointer touch-manipulation"
             title="Buka Petunjuk Misi (H)"
           >
-            <Lightbulb size={16} className="text-amber-400 fill-amber-400/30" />
+            <Lightbulb size={16} className="text-amber-300 fill-amber-300/30 shrink-0" />
             <span>Petunjuk</span>
-            <span className="hidden sm:inline-block px-1 py-0.2 rounded bg-amber-500/30 text-[10px] font-mono">
+            <span className="hidden sm:inline-block px-1 py-0.2 rounded bg-amber-500/30 border border-amber-400/40 text-[10px] font-mono">
               H
             </span>
           </button>
 
           {/* Key Inventory Pill */}
           <div
-            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold shadow-lg ${
+            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border-2 text-xs font-bold shadow-[0_4px_14px_rgba(0,0,0,0.85)] ${
               (currentFloor > 1 && (hasStairKey || isGateUnlocked)) ||
               (currentFloor === 1 && (hasMasterKey || isExitGateUnlocked))
-                ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
-                : 'bg-slate-900/80 border-slate-800 text-slate-500'
+                ? 'bg-amber-950/95 border-amber-400 text-amber-200'
+                : 'bg-slate-950/95 border-slate-500 text-slate-200'
             }`}
           >
-            <Key size={16} className={hasStairKey || hasMasterKey ? 'text-amber-400 animate-bounce' : ''} />
+            <Key size={16} className={hasStairKey || hasMasterKey ? 'text-amber-300 animate-bounce shrink-0' : 'text-slate-300 shrink-0'} />
             <span>
               {currentFloor > 1
                 ? hasStairKey || isGateUnlocked
@@ -247,59 +307,287 @@ export const HUD: React.FC = () => {
                   : 'Belum Ada Kunci'
                 : hasMasterKey || isExitGateUnlocked
                 ? 'Kunci Gerbang'
-                : 'Cari Kunci Pos'}
+                : 'Cari Kunci'}
             </span>
           </div>
 
           {/* Flashlight Button */}
           <button
             onClick={toggleFlashlight}
-            className={`p-2 rounded-xl border transition shadow-lg cursor-pointer touch-manipulation ${
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border-2 font-bold text-xs transition shadow-[0_4px_14px_rgba(0,0,0,0.85)] cursor-pointer touch-manipulation active:scale-95 ${
               flashlightOn
-                ? 'bg-sky-500/20 border-sky-400/50 text-sky-300'
-                : 'bg-slate-900/80 border-slate-800 text-slate-400 hover:text-white'
+                ? 'bg-sky-500 border-white text-slate-950 shadow-sky-500/40'
+                : 'bg-slate-950/95 border-slate-400 text-slate-200 hover:border-white hover:text-white'
             }`}
-            title="Senter (F)"
+            title="Nyalakan / Matikan Senter (F)"
           >
-            <Flashlight size={18} />
+            <Flashlight size={16} className="shrink-0" />
+            <span className="hidden md:inline">Senter</span>
           </button>
 
-          {/* Sound Toggle Button */}
+          {/* Brightness Adjustment Button (Opens Kecerahan & Audio Slider Panel) */}
           <button
-            onClick={toggleSound}
-            className={`p-2 rounded-xl border transition shadow-lg cursor-pointer touch-manipulation ${
-              !isMuted
-                ? 'bg-slate-900/80 border-slate-800 text-emerald-400'
-                : 'bg-rose-500/20 border-rose-400/50 text-rose-300'
+            onClick={() => openSettings('brightness')}
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border-2 font-bold text-xs transition shadow-[0_4px_14px_rgba(0,0,0,0.85)] cursor-pointer touch-manipulation active:scale-95 ${
+              isSettingsOpen && activeSettingsTab === 'brightness'
+                ? 'bg-amber-400 border-white text-slate-950'
+                : 'bg-slate-950/95 border-amber-400 text-amber-200 hover:bg-slate-900'
             }`}
-            title="Suara Game"
+            title="Atur Kecerahan Layar Game"
           >
-            {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+            <Sun size={16} className="shrink-0" />
+            <span className="text-[11px] font-mono">{Math.round(brightness * 100)}%</span>
+          </button>
+
+          {/* Audio (Music & SFX) Adjustment Button (Opens Kecerahan & Audio Slider Panel) */}
+          <button
+            onClick={() => openSettings('audio')}
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border-2 font-bold text-xs transition shadow-[0_4px_14px_rgba(0,0,0,0.85)] cursor-pointer touch-manipulation active:scale-95 ${
+              isSettingsOpen && activeSettingsTab === 'audio'
+                ? 'bg-emerald-400 border-white text-slate-950'
+                : isMuted || (musicVolume === 0 && sfxVolume === 0)
+                ? 'bg-rose-950/95 border-rose-400 text-rose-200'
+                : 'bg-slate-950/95 border-emerald-400 text-emerald-200 hover:bg-slate-900'
+            }`}
+            title="Atur Volume Musik & Sound Efek"
+          >
+            {isMuted || (musicVolume === 0 && sfxVolume === 0) ? (
+              <VolumeX size={16} className="shrink-0" />
+            ) : (
+              <Volume2 size={16} className="shrink-0" />
+            )}
+            <span className="hidden sm:inline text-[11px]">Audio</span>
           </button>
 
           {/* Graphics Quality Toggle Button */}
           <button
             onClick={toggleGraphicsQuality}
-            className={`p-2 rounded-xl border transition shadow-lg cursor-pointer touch-manipulation ${
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border-2 font-bold text-xs transition shadow-[0_4px_14px_rgba(0,0,0,0.85)] cursor-pointer touch-manipulation active:scale-95 ${
               graphicsQuality === 'mobile'
-                ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
-                : 'bg-sky-500/20 border-sky-400/50 text-sky-300'
+                ? 'bg-slate-950/95 border-emerald-400 text-emerald-300 hover:bg-slate-900'
+                : 'bg-slate-950/95 border-sky-400 text-sky-300 hover:bg-slate-900'
             }`}
             title={graphicsQuality === 'mobile' ? 'Mode Performa HP (60 FPS)' : 'Mode Grafis Tinggi (PC)'}
           >
-            <Gauge size={18} />
+            <Gauge size={16} className="shrink-0" />
+            <span className="text-[10px] font-mono uppercase">
+              {graphicsQuality === 'mobile' ? 'HP' : 'PC'}
+            </span>
           </button>
 
           {/* Fullscreen Button */}
           <button
             onClick={handleToggleFullscreen}
-            className="p-2 rounded-xl border bg-slate-900/80 border-slate-800 text-slate-300 hover:text-white transition shadow-lg cursor-pointer touch-manipulation"
+            className="hidden sm:flex items-center gap-1 p-2 rounded-xl border-2 bg-slate-950/95 border-slate-400 text-white hover:border-white transition shadow-[0_4px_14px_rgba(0,0,0,0.85)] cursor-pointer touch-manipulation active:scale-95"
             title={isFullscreen ? 'Keluar Fullscreen' : 'Layar Penuh (Fullscreen)'}
           >
-            {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
+            {isFullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
           </button>
         </div>
       </div>
+
+      {/* Floating Quick Settings Panel (Brightness, Music Volume, SFX Volume) */}
+      {isSettingsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center sm:items-start justify-center sm:justify-end p-2.5 sm:pt-20 sm:pr-5 bg-black/55 backdrop-blur-[2px] pointer-events-auto animate-in fade-in duration-150"
+          onClick={closeSettings}
+          onTouchStart={(e) => e.stopPropagation()}
+        >
+          <div
+            className="w-full max-w-xs sm:max-w-sm max-h-[92vh] overflow-y-auto bg-slate-950/95 border-2 border-slate-500 rounded-2xl shadow-[0_12px_40px_rgba(0,0,0,0.9)] p-3.5 sm:p-4 space-y-3 text-white"
+            onClick={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <div className="flex items-center gap-2 font-black text-sm text-white">
+                <SlidersHorizontal size={16} className="text-sky-400" />
+                <span>Pengaturan Kecerahan & Suara</span>
+              </div>
+              <button
+                onClick={closeSettings}
+                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 cursor-pointer transition"
+                title="Tutup Pengaturan"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* 1. Brightness Control */}
+            <div
+              className={`p-3 rounded-xl border space-y-2 transition ${
+                activeSettingsTab === 'brightness'
+                  ? 'bg-amber-950/35 border-amber-400/70'
+                  : 'bg-slate-900/90 border-slate-700'
+              }`}
+            >
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span className="flex items-center gap-1.5 text-amber-300">
+                  <Sun size={15} />
+                  <span>Kecerahan Layar</span>
+                </span>
+                <span className="font-mono px-2 py-0.5 rounded bg-slate-950 border border-slate-700 text-amber-200">
+                  {Math.round(brightness * 100)}%
+                </span>
+              </div>
+
+              <input
+                type="range"
+                min={MIN_BRIGHTNESS}
+                max={MAX_BRIGHTNESS}
+                step={0.05}
+                value={brightness}
+                onChange={(e) => setBrightness(parseFloat(e.target.value))}
+                className="w-full h-2.5 bg-slate-800 rounded-lg accent-amber-400 cursor-pointer touch-pan-x"
+              />
+
+              <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+                {[
+                  { label: 'Horor Gelap', val: 0.72 },
+                  { label: 'Seimbang', val: 1.0 },
+                  { label: 'Terang', val: 1.45 },
+                ].map((preset) => {
+                  const isActive = Math.abs(brightness - preset.val) < 0.08;
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        sound.playInteract();
+                        setBrightness(preset.val);
+                      }}
+                      className={`py-1 px-1.5 rounded-lg text-[10.5px] font-bold border transition cursor-pointer ${
+                        isActive
+                          ? 'bg-amber-400 border-white text-slate-950'
+                          : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-amber-400/60'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 2. Music (Backsound) Volume Control */}
+            <div
+              className={`p-3 rounded-xl border space-y-2 transition ${
+                activeSettingsTab === 'audio'
+                  ? 'bg-emerald-950/30 border-emerald-400/60'
+                  : 'bg-slate-900/90 border-slate-700'
+              }`}
+            >
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span className="flex items-center gap-1.5 text-sky-300">
+                  <Music size={15} />
+                  <span>Musik Latar (Backsound)</span>
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono px-2 py-0.5 rounded bg-slate-950 border border-slate-700 text-sky-200">
+                    {isMuted ? 'MUTE' : `${Math.round(musicVolume * 100)}%`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isMuted) toggleSound();
+                      setMusicVolume(musicVolume > 0 ? 0 : 0.45);
+                    }}
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                      musicVolume > 0 && !isMuted
+                        ? 'bg-sky-500/20 border-sky-400 text-sky-200'
+                        : 'bg-rose-500/20 border-rose-400 text-rose-200'
+                    }`}
+                  >
+                    {musicVolume > 0 && !isMuted ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+              </div>
+
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={isMuted ? 0 : musicVolume}
+                onChange={(e) => {
+                  const v = parseFloat(e.target.value);
+                  if (isMuted && v > 0) toggleSound();
+                  setMusicVolume(v);
+                }}
+                className="w-full h-2.5 bg-slate-800 rounded-lg accent-sky-400 cursor-pointer touch-pan-x"
+              />
+
+              {/* 3. Sound Effects (SFX) Volume Control */}
+              <div className="pt-2 border-t border-slate-800 space-y-2">
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span className="flex items-center gap-1.5 text-emerald-300">
+                    <Volume2 size={15} />
+                    <span>Sound Efek (SFX)</span>
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono px-2 py-0.5 rounded bg-slate-950 border border-slate-700 text-emerald-200">
+                      {isMuted ? 'MUTE' : `${Math.round(sfxVolume * 100)}%`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isMuted) toggleSound();
+                        setSfxVolume(sfxVolume > 0 ? 0 : 0.75);
+                      }}
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                        sfxVolume > 0 && !isMuted
+                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                          : 'bg-rose-500/20 border-rose-400 text-rose-200'
+                      }`}
+                    >
+                      {sfxVolume > 0 && !isMuted ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                </div>
+
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={isMuted ? 0 : sfxVolume}
+                  onChange={(e) => {
+                    const v = parseFloat(e.target.value);
+                    if (isMuted && v > 0) toggleSound();
+                    setSfxVolume(v);
+                  }}
+                  onMouseUp={() => sound.playInteract()}
+                  onTouchEnd={() => sound.playInteract()}
+                  className="w-full h-2.5 bg-slate-800 rounded-lg accent-emerald-400 cursor-pointer touch-pan-x"
+                />
+              </div>
+            </div>
+
+            {/* Footer Quick Actions */}
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={toggleSound}
+                className={`flex-1 py-2 px-3 rounded-xl border-2 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                  isMuted
+                    ? 'bg-rose-600 border-rose-300 text-white'
+                    : 'bg-slate-900 border-slate-600 text-slate-200 hover:border-slate-400'
+                }`}
+              >
+                {isMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                <span>{isMuted ? 'Nyalakan Semua Suara' : 'Bisukan Semua'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={closeSettings}
+                className="flex-1 py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 border-2 border-emerald-300 text-slate-950 font-black text-xs cursor-pointer transition"
+              >
+                Simpan & Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Middle Banner: MANDATORY GATHERING ZONE INDICATOR */}
       {showGatheringIndicator && (
