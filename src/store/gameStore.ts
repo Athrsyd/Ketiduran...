@@ -103,7 +103,11 @@ export interface GameState {
   createWaitingRoom: (roomCode: string, name: string, color: string, gender?: 'male' | 'female') => void;
   joinWaitingRoom: (roomCode: string, name: string, color: string, gender?: 'male' | 'female') => void;
   toggleReady: () => void;
-  startMultiplayerGame: (broadcast?: boolean) => void;
+  startMultiplayerGame: (
+    broadcast?: boolean,
+    syncedFloorDeskQuestions?: Record<number, string[]>,
+    syncedMasterKeySpawnIndex?: number
+  ) => void;
   leaveWaitingRoom: () => void;
   startSolo: (name: string, color: string, gender?: 'male' | 'female', skipCutscene?: boolean) => void;
   joinRoom: (roomCode: string, name: string, color: string, gender?: 'male' | 'female', maxPlayers?: number, skipCutscene?: boolean) => void;
@@ -406,7 +410,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     set({
       status: 'waiting_room',
       roomCode: finalRoomCode,
-      maxPlayers: 2, // Flag indicating Multiplayer mode (> 1)
+      maxPlayers: 4, // Flag indicating Multiplayer mode (> 1)
       isHost: true,
       isReady: true,
       myName: name.trim() || 'Ketua Kelas',
@@ -421,7 +425,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     set({
       status: 'waiting_room',
       roomCode: finalRoomCode,
-      maxPlayers: 2, // Flag indicating Multiplayer mode (> 1)
+      maxPlayers: 4, // Flag indicating Multiplayer mode (> 1)
       isHost: false,
       isReady: false,
       myName: name.trim() || 'Siswa SMK',
@@ -436,9 +440,12 @@ export const useGameStore = create<GameState>((set, get) => ({
     set({ isReady: nextReady });
   },
 
-  startMultiplayerGame: (broadcast = true) => {
+  startMultiplayerGame: (
+    broadcast = true,
+    syncedFloorDeskQuestions?: Record<number, string[]>,
+    syncedMasterKeySpawnIndex?: number
+  ) => {
     const spawnPos = getFloorSpawnPosition(4);
-    const info = getFloorTransitionInfo(4);
 
     set({
       status: 'cutscene',
@@ -447,14 +454,17 @@ export const useGameStore = create<GameState>((set, get) => ({
       teleportTarget: spawnPos,
       myYaw: 0,
       myIsInGatheringZone: false,
-      floorDeskQuestions: createInitialFloorDeskQuestions(PAI_QUESTIONS),
+      floorDeskQuestions: syncedFloorDeskQuestions || createInitialFloorDeskQuestions(PAI_QUESTIONS),
       failedQuestionIds: [],
       solvedQuestionIds: [],
       activeQuestion: null,
       hasStairKey: false,
       isGateUnlocked: false,
       hasMasterKey: false,
-      masterKeySpawnIndex: Math.floor(Math.random() * MASTER_KEY_SPAWNS.length),
+      masterKeySpawnIndex:
+        typeof syncedMasterKeySpawnIndex === 'number'
+          ? syncedMasterKeySpawnIndex
+          : Math.floor(Math.random() * MASTER_KEY_SPAWNS.length),
       isExitGateUnlocked: false,
       isStunned: false,
       topRightToast: null,
@@ -490,6 +500,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       currentFloor: 4,
       roomCode: 'SOLO-' + Math.random().toString(36).substring(2, 6).toUpperCase(),
       maxPlayers: 1,
+      isHost: false,
+      isReady: false,
       myName: name.trim() || (gender === 'female' ? 'Siswi SMK' : 'Siswa SMK'),
       myColor: color,
       myGender: gender,

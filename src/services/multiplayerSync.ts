@@ -6,23 +6,27 @@
 import { SyncMessage, PlayerData } from '../types/game';
 import { useGameStore } from '../store/gameStore';
 import supabase from '../utils/supabase';
+import { supabaseService } from './supabaseService';
 
 class MultiplayerSyncService {
   private channel: BroadcastChannel | null = null;
   private supabaseChannel: any = null;
+  private isSupabaseSubscribed: boolean = false;
   private currentRoomCode: string = '';
   private heartbeatTimer: number | null = null;
   private cleanupTimer: number | null = null;
 
   public init(roomCode: string) {
-    if (this.currentRoomCode === roomCode && (this.channel || this.supabaseChannel)) return;
+    const normalizedRoom = roomCode.trim().toUpperCase();
+    if (!normalizedRoom) return;
+    if (this.currentRoomCode === normalizedRoom && (this.channel || this.supabaseChannel)) return;
 
     this.disconnect();
-    this.currentRoomCode = roomCode;
+    this.currentRoomCode = normalizedRoom;
 
     // 1. BroadcastChannel for local tabs on same device
     try {
-      this.channel = new BroadcastChannel(`ketiduran_${roomCode}`);
+      this.channel = new BroadcastChannel(`ketiduran_${normalizedRoom}`);
       this.channel.onmessage = this.handleMessage.bind(this);
     } catch (e) {
       console.warn('BroadcastChannel error:', e);
@@ -32,12 +36,32 @@ class MultiplayerSyncService {
     try {
       if (supabase) {
         const store = useGameStore.getState();
-        this.supabaseChannel = supabase.channel(`ketiduran_room_${roomCode}`, {
+        this.supabaseChannel = supabase.channel(`ketiduran_room_${normalizedRoom}`, {
           config: {
             broadcast: { self: false },
-            presence: { key: store.myId },
+            presence: { key: store.myId, enabled: true },
           },
         });
+
+        const mergePresencePeer = (peerKey: string, p: any) => {
+          const currentStore = useGameStore.getState();
+          if (peerKey === currentStore.myId) return;
+          const existing = currentStore.teammates[peerKey];
+          currentStore.updateTeammate({
+            id: peerKey,
+            name: p.name || existing?.name || 'Teman',
+            color: p.color || existing?.color || '#f43f5e',
+            gender: p.gender || existing?.gender || 'male',
+            position: existing?.position || p.position || [0, 1.6, 0],
+            yaw: existing?.yaw ?? p.yaw ?? 0,
+            currentFloor: existing?.currentFloor ?? p.currentFloor ?? currentStore.currentFloor,
+            isInGatheringZone: existing?.isInGatheringZone ?? !!p.isInGatheringZone,
+            isStunned: existing?.isStunned ?? !!p.isStunned,
+            isHost: p.isHost !== undefined ? !!p.isHost : !!existing?.isHost,
+            isReady: p.isReady !== undefined ? !!p.isReady : !!existing?.isReady,
+            lastActive: Date.now(),
+          });
+        };
 
         this.supabaseChannel
           .on('broadcast', { event: 'sync' }, (payload: any) => {
@@ -46,47 +70,18 @@ class MultiplayerSyncService {
             }
           })
           .on('presence', { event: 'sync' }, () => {
+            if (!this.supabaseChannel) return;
             const presenceState = this.supabaseChannel.presenceState();
-            const currentStore = useGameStore.getState();
             Object.keys(presenceState).forEach((peerKey) => {
-              if (peerKey !== currentStore.myId) {
-                const presences = presenceState[peerKey] as any[];
-                if (presences && presences.length > 0) {
-                  const p = presences[0];
-                  currentStore.updateTeammate({
-                    id: peerKey,
-                    name: p.name || 'Teman',
-                    color: p.color || '#f43f5e',
-                    gender: p.gender || 'male',
-                    position: p.position || [0, 1.6, 0],
-                    yaw: p.yaw || 0,
-                    currentFloor: p.currentFloor || currentStore.currentFloor,
-                    isInGatheringZone: !!p.isInGatheringZone,
-                    isHost: !!p.isHost,
-                    isReady: !!p.isReady,
-                    lastActive: Date.now(),
-                  });
-                }
+              const presences = presenceState[peerKey] as any[];
+              if (presences && presences.length > 0) {
+                mergePresencePeer(peerKey, presences[0]);
               }
             });
           })
           .on('presence', { event: 'join' }, ({ key, newPresences }: any) => {
-            const currentStore = useGameStore.getState();
-            if (key !== currentStore.myId && newPresences && newPresences.length > 0) {
-              const p = newPresences[0];
-              currentStore.updateTeammate({
-                id: key,
-                name: p.name || 'Teman',
-                color: p.color || '#f43f5e',
-                gender: p.gender || 'male',
-                position: p.position || [0, 1.6, 0],
-                yaw: p.yaw || 0,
-                currentFloor: p.currentFloor || currentStore.currentFloor,
-                isInGatheringZone: !!p.isInGatheringZone,
-                isHost: !!p.isHost,
-                isReady: !!p.isReady,
-                lastActive: Date.now(),
-              });
+            if (newPresences && newPresences.length > 0) {
+              mergePresencePeer(key, newPresences[0]);
             }
           })
           .on('presence', { event: 'leave' }, ({ key }: any) => {
@@ -98,9 +93,11 @@ class MultiplayerSyncService {
           .subscribe(async (status: string) => {
             const currentStore = useGameStore.getState();
             if (status === 'SUBSCRIBED') {
+              this.isSupabaseSubscribed = true;
+              supabaseService.setConnectedStatus(true);
               currentStore.setSupabaseConnected(true);
               try {
-                await this.supabaseChannel.track({
+                await this.supabaseChannel?.track({
                   id: currentStore.myId,
                   name: currentStore.myName,
                   color: currentStore.myColor,
@@ -110,7 +107,10 @@ class MultiplayerSyncService {
                   currentFloor: currentStore.currentFloor,
                 });
               } catch {}
-            } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
+              // Broadcast join right after channel subscription is active
+              this.sendJoinAnnouncement(normalizedRoom);
+            } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+              this.isSupabaseSubscribed = false;
               currentStore.setSupabaseConnected(false);
             }
           });
@@ -121,16 +121,20 @@ class MultiplayerSyncService {
     }
 
     // Start periodic heartbeat
-    this.heartbeatTimer = window.setInterval(() => {
+    this.heartbeatTimer = globalThis.setInterval(() => {
       this.sendHeartbeat();
-    }, 500);
+    }, 500) as unknown as number;
 
     // Cleanup inactive teammates
-    this.cleanupTimer = window.setInterval(() => {
+    this.cleanupTimer = globalThis.setInterval(() => {
       this.pruneStaleTeammates();
-    }, 2500);
+    }, 2500) as unknown as number;
 
-    // Send initial join
+    // Send initial join immediately (for local BroadcastChannel tabs)
+    this.sendJoinAnnouncement(normalizedRoom);
+  }
+
+  private sendJoinAnnouncement(roomCode: string) {
     const store = useGameStore.getState();
     this.send({
       type: 'PLAYER_JOIN',
@@ -161,24 +165,34 @@ class MultiplayerSyncService {
       clearInterval(this.cleanupTimer);
       this.cleanupTimer = null;
     }
-    if (this.channel) {
-      const store = useGameStore.getState();
+    const store = useGameStore.getState();
+    if (this.channel || this.supabaseChannel) {
       this.send({
         type: 'PLAYER_LEAVE',
         senderId: store.myId,
         roomCode: this.currentRoomCode,
         timestamp: Date.now(),
       });
+    }
+    if (this.channel) {
       this.channel.close();
       this.channel = null;
     }
     if (this.supabaseChannel) {
-      try {
-        this.supabaseChannel.unsubscribe();
-      } catch {}
+      const ch = this.supabaseChannel;
       this.supabaseChannel = null;
-      useGameStore.getState().setSupabaseConnected(false);
+      this.isSupabaseSubscribed = false;
+      try {
+        if (supabase) {
+          supabase.removeChannel(ch);
+        } else {
+          ch.unsubscribe();
+        }
+      } catch {}
+      store.setSupabaseConnected(supabaseService.getConnectedStatus());
     }
+    this.isSupabaseSubscribed = false;
+    this.currentRoomCode = '';
   }
 
   public send(msg: SyncMessage) {
@@ -188,8 +202,8 @@ class MultiplayerSyncService {
         this.channel.postMessage(msg);
       } catch {}
     }
-    // Send to Supabase Realtime channel for network peers
-    if (this.supabaseChannel) {
+    // Send to Supabase Realtime channel once WebSocket subscription is active
+    if (this.supabaseChannel && this.isSupabaseSubscribed) {
       try {
         this.supabaseChannel.send({
           type: 'broadcast',
@@ -202,13 +216,21 @@ class MultiplayerSyncService {
 
   private sendHeartbeat() {
     const store = useGameStore.getState();
-    if (store.status !== 'playing' && store.status !== 'waiting_room') return;
+    if (
+      store.status !== 'playing' &&
+      store.status !== 'waiting_room' &&
+      store.status !== 'cutscene'
+    ) {
+      return;
+    }
 
+    const isInGame = store.status === 'playing' || store.status === 'cutscene';
     this.send({
       type: 'PLAYER_HEARTBEAT',
       senderId: store.myId,
       roomCode: this.currentRoomCode,
       payload: {
+        status: store.status,
         name: store.myName,
         color: store.myColor,
         gender: store.myGender,
@@ -219,10 +241,15 @@ class MultiplayerSyncService {
         isStunned: store.isStunned,
         isHost: store.isHost,
         isReady: store.isReady,
-        solvedQuestionIds: store.solvedQuestionIds,
-        floorDeskQuestions: store.floorDeskQuestions,
-        hasStairKey: store.hasStairKey,
-        isGateUnlocked: store.isGateUnlocked,
+        ...(isInGame
+          ? {
+              solvedQuestionIds: store.solvedQuestionIds,
+              floorDeskQuestions: store.floorDeskQuestions,
+              masterKeySpawnIndex: store.masterKeySpawnIndex,
+              hasStairKey: store.hasStairKey,
+              isGateUnlocked: store.isGateUnlocked,
+            }
+          : {}),
       },
       timestamp: Date.now(),
     });
@@ -259,6 +286,19 @@ class MultiplayerSyncService {
           lastActive: Date.now(),
         };
         store.updateTeammate(teammateData);
+
+        // If Host already started the game while Guest was still in waiting_room, catch up
+        if (
+          store.status === 'waiting_room' &&
+          payload.isHost &&
+          (payload.status === 'cutscene' || payload.status === 'playing')
+        ) {
+          store.startMultiplayerGame(
+            false,
+            payload.floorDeskQuestions,
+            payload.masterKeySpawnIndex
+          );
+        }
 
         // Sync floor state if teammate is on same floor and has newer info
         if (payload.currentFloor === store.currentFloor && payload.solvedQuestionIds) {
@@ -302,7 +342,11 @@ class MultiplayerSyncService {
       case 'GAME_START': {
         // Host started the game, transition from waiting room into cutscene / playing
         if (store.status === 'waiting_room') {
-          store.startMultiplayerGame(false);
+          store.startMultiplayerGame(
+            false,
+            msg.payload?.floorDeskQuestions,
+            msg.payload?.masterKeySpawnIndex
+          );
         }
         break;
       }
@@ -425,8 +469,18 @@ class MultiplayerSyncService {
   private pruneStaleTeammates() {
     const store = useGameStore.getState();
     const now = Date.now();
+    let activePresenceKeys: Set<string> | null = null;
+    if (this.supabaseChannel) {
+      try {
+        activePresenceKeys = new Set(Object.keys(this.supabaseChannel.presenceState() || {}));
+      } catch {}
+    }
+
     Object.values(store.teammates).forEach((tm) => {
-      if (now - tm.lastActive > 5000) {
+      if (activePresenceKeys && activePresenceKeys.has(tm.id)) {
+        return;
+      }
+      if (now - tm.lastActive > 10000) {
         store.removeTeammate(tm.id);
       }
     });

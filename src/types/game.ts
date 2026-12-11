@@ -120,3 +120,14 @@ export interface LeaderboardEntry {
   completedAt?: string;
 }
 
+export interface GameRoomEntry {
+  id?: string;
+  roomCode: string;
+  hostName: string;
+  maxPlayers: number;
+  currentPlayers: number;
+  status: 'waiting' | 'playing' | 'finished';
+  createdAt?: string;
+  updatedAt?: string;
+}
+

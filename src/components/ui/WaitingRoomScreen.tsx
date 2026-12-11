@@ -3,9 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useGameStore } from '../../store/gameStore';
 import { multiplayerSync } from '../../services/multiplayerSync';
+import { supabaseService } from '../../services/supabaseService';
 import { sound } from '../../services/soundEngine';
 import { requestGameFullscreen } from '../../utils/fullscreen';
 import {
@@ -37,6 +38,55 @@ export const WaitingRoomScreen: React.FC = () => {
   const leaveWaitingRoom = useGameStore((s) => s.leaveWaitingRoom);
 
   const [copied, setCopied] = useState<boolean>(false);
+  const [hostMissingWarn, setHostMissingWarn] = useState<boolean>(false);
+
+  const teammateList = Object.values(teammates);
+  const totalPlayers = 1 + teammateList.length;
+  const hostPresent = isHost || teammateList.some((tm) => tm.isHost);
+
+  // Host keeps room fresh in Supabase game_rooms and closes it on tab unload
+  useEffect(() => {
+    if (!isHost || !roomCode) return;
+
+    supabaseService.updateRoomState(roomCode, {
+      currentPlayers: totalPlayers,
+      status: 'waiting',
+      hostName: myName,
+    });
+
+    const keepAliveTimer = window.setInterval(() => {
+      supabaseService.updateRoomState(roomCode, {
+        currentPlayers: totalPlayers,
+        status: 'waiting',
+        hostName: myName,
+      });
+    }, 15000);
+
+    const handlePageUnload = () => {
+      supabaseService.closeRoomOnUnload(roomCode);
+    };
+
+    window.addEventListener('pagehide', handlePageUnload);
+    window.addEventListener('beforeunload', handlePageUnload);
+
+    return () => {
+      clearInterval(keepAliveTimer);
+      window.removeEventListener('pagehide', handlePageUnload);
+      window.removeEventListener('beforeunload', handlePageUnload);
+    };
+  }, [isHost, roomCode, totalPlayers, myName]);
+
+  // Guest warns gently if Host has not appeared after initial connection grace window
+  useEffect(() => {
+    if (hostPresent) {
+      setHostMissingWarn(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setHostMissingWarn(true);
+    }, 3500);
+    return () => clearTimeout(timer);
+  }, [hostPresent]);
 
   const handleCopyCode = () => {
     navigator.clipboard.writeText(roomCode);
@@ -60,25 +110,31 @@ export const WaitingRoomScreen: React.FC = () => {
   const handleStartGame = () => {
     requestGameFullscreen();
     sound.playInteract();
-    // Broadcast GAME_START to all connected players in the room
+    // Start locally first so initial desk questions and master key spawn are generated
+    startMultiplayerGame(true);
+    const { floorDeskQuestions, masterKeySpawnIndex } = useGameStore.getState();
+    // Broadcast GAME_START with synchronized layout to all connected players in the room
     multiplayerSync.send({
       type: 'GAME_START',
       senderId: myId,
       roomCode,
+      payload: { floorDeskQuestions, masterKeySpawnIndex },
       timestamp: Date.now(),
     });
-    // Start locally
-    startMultiplayerGame(true);
+    supabaseService.updateRoomState(roomCode, {
+      status: 'playing',
+      currentPlayers: totalPlayers,
+    });
   };
 
   const handleLeave = () => {
     sound.playInteract();
+    if (isHost && roomCode) {
+      supabaseService.updateRoomState(roomCode, { status: 'finished' });
+    }
     multiplayerSync.disconnect();
     leaveWaitingRoom();
   };
-
-  const teammateList = Object.values(teammates);
-  const totalPlayers = 1 + teammateList.length;
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950 select-none">
@@ -265,9 +321,16 @@ export const WaitingRoomScreen: React.FC = () => {
               <span>Mulai Petualangan Labirin Bersama!</span>
             </button>
           ) : (
-            <div className="w-full sm:w-auto flex-1 p-3 rounded-2xl bg-slate-800/60 border border-slate-700/60 text-slate-300 text-xs font-medium text-center flex items-center justify-center gap-2">
-              <Clock size={16} className="text-amber-400 animate-spin" />
-              <span>Menunggu Pembuat Room (Host) memulai permainan...</span>
+            <div className="w-full sm:w-auto flex-1 p-3 rounded-2xl bg-slate-800/60 border border-slate-700/60 text-slate-300 text-xs font-medium text-center flex flex-col items-center justify-center gap-1">
+              <div className="flex items-center gap-2">
+                <Clock size={16} className="text-amber-400 animate-spin" />
+                <span>Menunggu Pembuat Room (Host) memulai permainan...</span>
+              </div>
+              {hostMissingWarn && (
+                <span className="text-[11px] text-amber-300/90">
+                  Pembuat Room (Host) belum terdeteksi di room ini. Pastikan Host masih berada di ruang tunggu.
+                </span>
+              )}
             </div>
           )}
         </div>

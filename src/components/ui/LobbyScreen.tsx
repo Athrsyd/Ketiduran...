@@ -3,9 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useGameStore } from '../../store/gameStore';
 import { multiplayerSync } from '../../services/multiplayerSync';
+import { supabaseService } from '../../services/supabaseService';
+import { GameRoomEntry } from '../../types/game';
 import { sound } from '../../services/soundEngine';
 import { isMobileDevice, requestGameFullscreen } from '../../utils/fullscreen';
 import {
@@ -13,8 +15,6 @@ import {
   Users,
   User,
   Play,
-  Smartphone,
-  Laptop,
   Layers,
   Film,
   Gauge,
@@ -30,6 +30,10 @@ import {
   CheckCircle2,
   Clock,
   Compass,
+  RefreshCw,
+  AlertCircle,
+  Shuffle,
+  Loader2,
 } from 'lucide-react';
 import { LeaderboardModal } from './LeaderboardModal';
 
@@ -59,24 +63,74 @@ export const LobbyScreen: React.FC = () => {
   // 2 modes: 'solo' or 'multiplayer' (Mobile users forced to 'solo')
   const [gameMode, setGameMode] = useState<'solo' | 'multiplayer'>('solo');
   const [multiplayerAction, setMultiplayerAction] = useState<'create' | 'join'>('create');
-  const [roomCode, setRoomCode] = useState<string>('SMK-' + Math.floor(10 + Math.random() * 90));
+  const [createRoomCode, setCreateRoomCode] = useState<string>(
+    'SMK-' + Math.floor(10 + Math.random() * 90)
+  );
+  const [joinRoomCode, setJoinRoomCode] = useState<string>('');
+  const [availableRooms, setAvailableRooms] = useState<GameRoomEntry[]>([]);
+  const [isLoadingRooms, setIsLoadingRooms] = useState<boolean>(false);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [roomError, setRoomError] = useState<string | null>(null);
   const [isLeaderboardOpen, setIsLeaderboardOpen] = useState<boolean>(false);
 
-  const handleStart = () => {
+  const fetchWaitingRooms = useCallback(async () => {
+    setIsLoadingRooms(true);
+    try {
+      const res = await supabaseService.getWaitingRooms();
+      setAvailableRooms(res.rooms);
+    } finally {
+      setIsLoadingRooms(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isMobile || gameMode !== 'multiplayer' || multiplayerAction !== 'join') return;
+
+    fetchWaitingRooms();
+    const unsubscribe = supabaseService.subscribeToWaitingRooms(() => {
+      fetchWaitingRooms();
+    });
+    const pollTimer = window.setInterval(() => {
+      fetchWaitingRooms();
+    }, 5000);
+
+    return () => {
+      unsubscribe();
+      clearInterval(pollTimer);
+    };
+  }, [isMobile, gameMode, multiplayerAction, fetchWaitingRooms]);
+
+  const handleStart = async (overrideJoinCode?: string) => {
+    if (isSubmitting) return;
     requestGameFullscreen();
     sound.playInteract();
 
     if (gameMode === 'solo' || isMobile) {
       startSolo(name, selectedColor, gender);
-    } else {
-      // Multiplayer flow: enter Waiting Room
-      const finalCode = roomCode.trim().toUpperCase() || 'SMK-11';
+      return;
+    }
+
+    setRoomError(null);
+    setIsSubmitting(true);
+    try {
       if (multiplayerAction === 'create') {
+        const finalCode =
+          createRoomCode.trim().toUpperCase() || 'SMK-' + Math.floor(10 + Math.random() * 90);
+        await supabaseService.createOrResetRoom(finalCode, name, 4);
         createWaitingRoom(finalCode, name, selectedColor, gender);
+        multiplayerSync.init(finalCode);
       } else {
-        joinWaitingRoom(finalCode, name, selectedColor, gender);
+        const validation = await supabaseService.validateJoinRoom(overrideJoinCode ?? joinRoomCode);
+        if (!validation.allowed) {
+          setRoomError(validation.reason || 'Tidak dapat masuk ke room.');
+          return;
+        }
+
+        joinWaitingRoom(validation.normalizedCode, name, selectedColor, gender);
+        multiplayerSync.init(validation.normalizedCode);
       }
-      multiplayerSync.init(finalCode);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -445,7 +499,10 @@ export const LobbyScreen: React.FC = () => {
                     <div className="grid grid-cols-2 gap-1.5 bg-slate-900/90 p-1 rounded-xl">
                       <button
                         type="button"
-                        onClick={() => setMultiplayerAction('create')}
+                        onClick={() => {
+                          setMultiplayerAction('create');
+                          setRoomError(null);
+                        }}
                         className={`py-1 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                           multiplayerAction === 'create'
                             ? 'bg-sky-500 text-slate-950 shadow-sm'
@@ -457,7 +514,10 @@ export const LobbyScreen: React.FC = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setMultiplayerAction('join')}
+                        onClick={() => {
+                          setMultiplayerAction('join');
+                          setRoomError(null);
+                        }}
                         className={`py-1 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                           multiplayerAction === 'join'
                             ? 'bg-sky-500 text-slate-950 shadow-sm'
@@ -469,16 +529,136 @@ export const LobbyScreen: React.FC = () => {
                       </button>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={roomCode}
-                        maxLength={12}
-                        onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
-                        placeholder="SMK-84"
-                        className="w-full px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-emerald-300 font-mono font-bold text-sm tracking-widest uppercase focus:outline-hidden focus:border-sky-500"
-                      />
-                    </div>
+                    {multiplayerAction === 'create' ? (
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={createRoomCode}
+                          maxLength={12}
+                          onChange={(e) => {
+                            setCreateRoomCode(e.target.value.toUpperCase());
+                            setRoomError(null);
+                          }}
+                          placeholder="SMK-84"
+                          className="w-full px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-emerald-300 font-mono font-bold text-sm tracking-widest uppercase focus:outline-hidden focus:border-sky-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.playInteract();
+                            setCreateRoomCode('SMK-' + Math.floor(10 + Math.random() * 90));
+                          }}
+                          title="Acak Kode Room"
+                          className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1 transition cursor-pointer shrink-0"
+                        >
+                          <Shuffle size={13} />
+                          <span>Acak</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={joinRoomCode}
+                            maxLength={12}
+                            onChange={(e) => {
+                              setJoinRoomCode(e.target.value.toUpperCase());
+                              setRoomError(null);
+                            }}
+                            placeholder="KETIK KODE ROOM (MISAL: SMK-77)"
+                            className="w-full px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-emerald-300 font-mono font-bold text-sm tracking-widest uppercase focus:outline-hidden focus:border-sky-500 placeholder:text-slate-600 placeholder:tracking-normal placeholder:font-sans placeholder:font-normal placeholder:text-xs"
+                          />
+                        </div>
+
+                        {/* Active Cloud Rooms Directory */}
+                        <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-bold text-slate-300 uppercase tracking-wider">
+                              Daftar Room Aktif ({availableRooms.length})
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playInteract();
+                                fetchWaitingRooms();
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold transition cursor-pointer"
+                            >
+                              <RefreshCw size={11} className={isLoadingRooms ? 'animate-spin text-sky-400' : ''} />
+                              <span>Segarkan</span>
+                            </button>
+                          </div>
+
+                          {availableRooms.length === 0 ? (
+                            <div className="text-[11px] text-slate-500 py-1.5 text-center">
+                              {isLoadingRooms
+                                ? 'Mencari room aktif...'
+                                : 'Belum ada room terbuka. Minta teman klik "Buat Room Baru" atau ketik kode room.'}
+                            </div>
+                          ) : (
+                            <div className="max-h-28 overflow-y-auto space-y-1.5 pr-0.5">
+                              {availableRooms.map((room) => {
+                                const isSelected = joinRoomCode.trim().toUpperCase() === room.roomCode;
+                                const isFull = room.currentPlayers >= room.maxPlayers;
+                                return (
+                                  <div
+                                    key={room.roomCode}
+                                    onClick={() => {
+                                      sound.playInteract();
+                                      setJoinRoomCode(room.roomCode);
+                                      setRoomError(null);
+                                    }}
+                                    className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs transition cursor-pointer ${
+                                      isSelected
+                                        ? 'bg-sky-500/20 border-sky-400 text-white'
+                                        : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-300'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <span className="font-mono font-black text-emerald-400 shrink-0">
+                                        {room.roomCode}
+                                      </span>
+                                      <span className="text-[11px] text-slate-400 truncate">
+                                        Host: <b className="text-slate-200">{room.hostName}</b>
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                      <span className="text-[10.5px] font-mono text-slate-400">
+                                        {room.currentPlayers}/{room.maxPlayers}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        disabled={isFull || isSubmitting}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setJoinRoomCode(room.roomCode);
+                                          handleStart(room.roomCode);
+                                        }}
+                                        className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold transition ${
+                                          isFull
+                                            ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                                            : 'bg-sky-500 hover:bg-sky-400 text-slate-950 cursor-pointer'
+                                        }`}
+                                      >
+                                        {isFull ? 'Penuh' : 'Masuk'}
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {roomError && (
+                      <div className="flex items-start gap-2 p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-300 text-[11.5px] font-medium">
+                        <AlertCircle size={14} className="text-rose-400 shrink-0 mt-0.5" />
+                        <span>{roomError}</span>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -508,16 +688,25 @@ export const LobbyScreen: React.FC = () => {
               <div className="pt-2">
                 <button
                   type="button"
-                  onClick={handleStart}
-                  className={`w-full py-3.5 sm:py-4 rounded-2xl font-black text-sm sm:text-base tracking-wide shadow-xl flex items-center justify-center gap-2 transition cursor-pointer active:scale-98 ${
-                    gameMode === 'multiplayer' && !isMobile
-                      ? 'bg-sky-500 hover:bg-sky-400 text-slate-950 shadow-sky-500/30'
-                      : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/30'
+                  disabled={isSubmitting}
+                  onClick={() => handleStart()}
+                  className={`w-full py-3.5 sm:py-4 rounded-2xl font-black text-sm sm:text-base tracking-wide shadow-xl flex items-center justify-center gap-2 transition active:scale-98 ${
+                    isSubmitting
+                      ? 'bg-slate-700 text-slate-300 cursor-wait'
+                      : gameMode === 'multiplayer' && !isMobile
+                      ? 'bg-sky-500 hover:bg-sky-400 text-slate-950 shadow-sky-500/30 cursor-pointer'
+                      : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/30 cursor-pointer'
                   }`}
                 >
-                  <Play size={18} className="fill-slate-950" />
+                  {isSubmitting ? (
+                    <Loader2 size={18} className="animate-spin" />
+                  ) : (
+                    <Play size={18} className="fill-slate-950" />
+                  )}
                   <span>
-                    {gameMode === 'multiplayer' && !isMobile
+                    {isSubmitting
+                      ? 'MEMERIKSA KONEKSI ROOM...'
+                      : gameMode === 'multiplayer' && !isMobile
                       ? multiplayerAction === 'create'
                         ? 'BUAT ROOM & MASUK RUANG TUNGGU'
                         : 'GABUNG KE RUANG TUNGGU TEMAN'

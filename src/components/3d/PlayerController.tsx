@@ -82,6 +82,13 @@ export const PlayerController: React.FC = () => {
 
   // Performance Optimization Refs (0 unnecessary React state changes)
   const posThrottleRef = useRef<number>(0);
+  const lastSentMoveRef = useRef<{ x: number; y: number; z: number; yaw: number; inZone: boolean }>({
+    x: 0,
+    y: 0,
+    z: 0,
+    yaw: 0,
+    inZone: false,
+  });
   const lastInteractableIdRef = useRef<string>('');
   const lastInteractableTypeRef = useRef<string>('');
 
@@ -656,21 +663,37 @@ export const PlayerController: React.FC = () => {
       }
     }
 
-    // 6. Multiplayer position throttle sync
-    syncThrottleRef.current += delta;
-    if (syncThrottleRef.current > 0.08) {
-      syncThrottleRef.current = 0;
-      multiplayerSync.send({
-        type: 'PLAYER_MOVE',
-        senderId: store.myId,
-        roomCode: store.roomCode,
-        payload: {
-          position: [currentPos.x, currentPos.y, currentPos.z],
-          yaw: yawRef.current,
-          isInGatheringZone: inZone,
-        },
-        timestamp: Date.now(),
-      });
+    // 6. Multiplayer position throttle sync (only send when moved/rotated in multiplayer)
+    if (isMultiplayer && !store.isMapViewer) {
+      syncThrottleRef.current += delta;
+      if (syncThrottleRef.current > 0.1) {
+        syncThrottleRef.current = 0;
+        const last = lastSentMoveRef.current;
+        const dx = currentPos.x - last.x;
+        const dy = currentPos.y - last.y;
+        const dz = currentPos.z - last.z;
+        const dyaw = Math.abs(yawRef.current - last.yaw);
+        if (dx * dx + dy * dy + dz * dz > 0.002 || dyaw > 0.02 || inZone !== last.inZone) {
+          lastSentMoveRef.current = {
+            x: currentPos.x,
+            y: currentPos.y,
+            z: currentPos.z,
+            yaw: yawRef.current,
+            inZone,
+          };
+          multiplayerSync.send({
+            type: 'PLAYER_MOVE',
+            senderId: store.myId,
+            roomCode: store.roomCode,
+            payload: {
+              position: [currentPos.x, currentPos.y, currentPos.z],
+              yaw: yawRef.current,
+              isInGatheringZone: inZone,
+            },
+            timestamp: Date.now(),
+          });
+        }
+      }
     }
   });
 
